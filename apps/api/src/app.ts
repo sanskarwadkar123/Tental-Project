@@ -1,0 +1,92 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import type { ErrorRequestHandler } from "express";
+
+import { env } from "./config/env";
+import healthRoutes from "./modules/health/health.routes";
+import clientRoutes from "./modules/clients/client.routes";
+import engagementRoutes from "./modules/engagements/engagement.routes";
+import requirementRoutes from "./modules/requirements/requirement.routes";
+import propertyRoutes from "./modules/properties/property.routes";
+import matchingRoutes from "./modules/matching/matching.routes";
+import siteVisitRoutes from "./modules/site-visits/site-visit.routes";
+import proposalRoutes from "./modules/proposals/proposal.routes";
+import financialAnalysisRoutes from "./modules/financial-analysis/financial-analysis.routes";
+
+const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: env.clientOrigin, credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true }));
+
+app.get("/api/v1", (_req, res) => {
+  res.json({
+    success: true,
+    message: "Tenant Representation API v1",
+  });
+});
+
+app.use("/api/v1/health", healthRoutes);
+app.use("/api/v1/clients", clientRoutes);
+app.use("/api/v1/engagements", engagementRoutes);
+app.use("/api/v1/requirements", requirementRoutes);
+app.use("/api/v1/properties", propertyRoutes);
+app.use("/api/v1/matching", matchingRoutes);
+app.use("/api/v1/site-visits", siteVisitRoutes);
+app.use("/api/v1/proposals", proposalRoutes);
+app.use("/api/v1/financial-analysis", financialAnalysisRoutes);
+
+app.use((_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
+});
+
+const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  const err = error as {
+    code?: number;
+    name?: string;
+    message?: string;
+    type?: string;
+  };
+
+  console.error("API Error:", error);
+
+  if (err.code === 11000) {
+    res.status(409).json({
+      success: false,
+      message: "A record with this information already exists.",
+    });
+    return;
+  }
+
+  if (err.name === "ValidationError") {
+    res.status(400).json({
+      success: false,
+      message: "Database validation failed.",
+    });
+    return;
+  }
+
+  if (err.type === "entity.parse.failed") {
+    res.status(400).json({
+      success: false,
+      message: "Invalid JSON request body.",
+    });
+    return;
+  }
+
+  res.status(500).json({
+    success: false,
+    message: "Internal server error.",
+  });
+};
+
+app.use(errorHandler);
+
+export default app;
+
+

@@ -1,0 +1,267 @@
+import { Request, Response, NextFunction } from "express";
+import mongoose from "mongoose";
+
+import SiteVisit from "./site-visit.model";
+import Property from "../properties/property.model";
+import Requirement from "../requirements/requirement.model";
+import Client from "../clients/client.model";
+import Engagement from "../engagements/engagement.model";
+
+import {
+  createSiteVisitSchema,
+  updateSiteVisitSchema,
+} from "./site-visit.validation";
+
+async function validateRelationships(
+  propertyId: string,
+  requirementId: string,
+  clientId: string,
+  engagementId: string
+): Promise<string | null> {
+  const ids = [propertyId, requirementId, clientId, engagementId];
+
+  if (!ids.every((id) => mongoose.isValidObjectId(id))) {
+    return "One or more supplied IDs are invalid.";
+  }
+
+  const [property, requirement, client, engagement] = await Promise.all([
+    Property.exists({ _id: propertyId }),
+    Requirement.findById(requirementId).select("client engagement"),
+    Client.exists({ _id: clientId }),
+    Engagement.findOne({
+      _id: engagementId,
+      client: clientId,
+    }),
+  ]);
+
+  if (!property) {
+    return "The selected property was not found.";
+  }
+
+  if (!requirement) {
+    return "The selected requirement was not found.";
+  }
+
+  if (!client) {
+    return "The selected client was not found.";
+  }
+
+  if (!engagement) {
+    return "The selected engagement does not belong to this client or was not found.";
+  }
+
+  if (requirement.client.toString() !== clientId) {
+    return "The selected client does not belong to this requirement.";
+  }
+
+  if (requirement.engagement.toString() !== engagementId) {
+    return "The selected engagement does not belong to this requirement.";
+  }
+
+  return null;
+}
+
+const populateSiteVisit = [
+  { path: "property", select: "propertyName propertyType locality city address carpetArea monthlyRent status" },
+  { path: "requirement", select: "title propertyType preferredLocation" },
+  { path: "client", select: "name company email phone" },
+  { path: "engagement", select: "title engagementType status" },
+];
+
+export async function createSiteVisit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const parsed = createSiteVisitSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid site visit information.",
+        errors: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const relationshipError = await validateRelationships(
+      parsed.data.property,
+      parsed.data.requirement,
+      parsed.data.client,
+      parsed.data.engagement
+    );
+
+    if (relationshipError) {
+      res.status(400).json({
+        success: false,
+        message: relationshipError,
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.create(parsed.data);
+    await siteVisit.populate(populateSiteVisit);
+
+    res.status(201).json({
+      success: true,
+      message: "Site visit scheduled successfully.",
+      data: siteVisit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getSiteVisits(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const siteVisits = await SiteVisit.find()
+      .populate(populateSiteVisit)
+      .sort({ visitDate: 1, startTime: 1 });
+
+    res.status(200).json({
+      success: true,
+      count: siteVisits.length,
+      data: siteVisits,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getSiteVisitById(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid site visit ID.",
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.findById(req.params.id)
+      .populate(populateSiteVisit);
+
+    if (!siteVisit) {
+      res.status(404).json({
+        success: false,
+        message: "Site visit not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: siteVisit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateSiteVisit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid site visit ID.",
+      });
+      return;
+    }
+
+    const parsed = updateSiteVisitSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid site visit information.",
+        errors: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const existing = await SiteVisit.findById(req.params.id);
+
+    if (!existing) {
+      res.status(404).json({
+        success: false,
+        message: "Site visit not found.",
+      });
+      return;
+    }
+
+    const relationshipError = await validateRelationships(
+      parsed.data.property || existing.property.toString(),
+      parsed.data.requirement || existing.requirement.toString(),
+      parsed.data.client || existing.client.toString(),
+      parsed.data.engagement || existing.engagement.toString()
+    );
+
+    if (relationshipError) {
+      res.status(400).json({
+        success: false,
+        message: relationshipError,
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.findByIdAndUpdate(
+      req.params.id,
+      parsed.data,
+      { new: true, runValidators: true }
+    ).populate(populateSiteVisit);
+
+    res.status(200).json({
+      success: true,
+      message: "Site visit updated successfully.",
+      data: siteVisit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteSiteVisit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid site visit ID.",
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.findByIdAndDelete(req.params.id);
+
+    if (!siteVisit) {
+      res.status(404).json({
+        success: false,
+        message: "Site visit not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Site visit deleted successfully.",
+    });
+  } catch (error) {
+    next(error);
+  }
+}
