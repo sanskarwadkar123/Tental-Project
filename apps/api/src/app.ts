@@ -15,6 +15,7 @@ import proposalRoutes from "./modules/proposals/proposal.routes";
 import financialAnalysisRoutes from "./modules/financial-analysis/financial-analysis.routes";
 import negotiationRoutes from "./modules/negotiations/negotiation.routes";
 import leaseRoutes from "./modules/leases/lease.routes";
+import documentRoutes from "./modules/documents/document.routes";
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use("/api/v1/proposals", proposalRoutes);
 app.use("/api/v1/financial-analysis", financialAnalysisRoutes);
 app.use("/api/v1/negotiations", negotiationRoutes);
 app.use("/api/v1/leases", leaseRoutes);
+app.use("/api/v1/documents", documentRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -51,11 +53,32 @@ app.use((_req, res) => {
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   const err = error as {
-    code?: number;
+    code?: number | string;
     name?: string;
     message?: string;
     type?: string;
   };
+
+  if (err.name === "MulterError") {
+    const statusCode = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+
+    res.status(statusCode).json({
+      success: false,
+      message:
+        err.code === "LIMIT_FILE_SIZE"
+          ? "File exceeds the maximum upload size of 10 MB."
+          : "Invalid file upload request.",
+    });
+    return;
+  }
+
+  if (err.message === "Unsupported file type. Only PDF, JPG and PNG are allowed.") {
+    res.status(400).json({
+      success: false,
+      message: err.message,
+    });
+    return;
+  }
 
   console.error("API Error:", error);
 
@@ -93,3 +116,5 @@ app.use(errorHandler);
 
 export default app;
   
+
+

@@ -13,3 +13,6 @@ coverage/
 # Environment files
 .env.*
 !.env.example
+
+# Private uploaded documents
+apps/api/storage/
