@@ -13,6 +13,8 @@ import matchingRoutes from "./modules/matching/matching.routes";
 import siteVisitRoutes from "./modules/site-visits/site-visit.routes";
 import proposalRoutes from "./modules/proposals/proposal.routes";
 import financialAnalysisRoutes from "./modules/financial-analysis/financial-analysis.routes";
+import negotiationRoutes from "./modules/negotiations/negotiation.routes";
+import leaseRoutes from "./modules/leases/lease.routes";
 
 const app = express();
 
@@ -37,6 +39,8 @@ app.use("/api/v1/matching", matchingRoutes);
 app.use("/api/v1/site-visits", siteVisitRoutes);
 app.use("/api/v1/proposals", proposalRoutes);
 app.use("/api/v1/financial-analysis", financialAnalysisRoutes);
+app.use("/api/v1/negotiations", negotiationRoutes);
+app.use("/api/v1/leases", leaseRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -88,5 +92,4 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
 app.use(errorHandler);
 
 export default app;
-
-
+  
