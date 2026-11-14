@@ -276,3 +276,128 @@ export async function deleteLease(
     next(error);
   }
 }
+
+function getDaysFromToday(date: Date): number {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  const target = new Date(date);
+  target.setUTCHours(0, 0, 0, 0);
+
+  return Math.round(
+    (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+  );
+}
+
+export async function getLeaseMonitoring(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const leases = await Lease.find({
+      status: { $in: ["Active", "Expired"] },
+    })
+      .populate(leasePopulation)
+      .sort({ endDate: 1 });
+
+    const expiringLeases: any[] = [];
+    const renewalOverdue: any[] = [];
+    const upcomingRenewals: any[] = [];
+    const lockInEnding: any[] = [];
+
+    let expiredCount = 0;
+
+    for (const lease of leases) {
+      const daysUntilExpiry = getDaysFromToday(lease.endDate);
+
+      if (lease.status === "Expired" || daysUntilExpiry < 0) {
+        expiredCount++;
+      }
+
+      if (lease.status !== "Active" || daysUntilExpiry < 0) {
+        continue;
+      }
+
+      const leaseData = lease.toObject();
+
+      if (daysUntilExpiry <= 90) {
+        expiringLeases.push({
+          ...leaseData,
+          daysUntilExpiry,
+          alertWindow:
+            daysUntilExpiry <= 30
+              ? "30 days"
+              : daysUntilExpiry <= 60
+                ? "60 days"
+                : "90 days",
+        });
+      }
+
+      if (lease.renewalNoticeDate) {
+        const daysUntilNotice = getDaysFromToday(
+          lease.renewalNoticeDate
+        );
+
+        if (daysUntilNotice < 0) {
+          renewalOverdue.push({
+            ...leaseData,
+            daysUntilNotice,
+          });
+        } else if (daysUntilNotice <= 90) {
+          upcomingRenewals.push({
+            ...leaseData,
+            daysUntilNotice,
+          });
+        }
+      }
+
+      if (lease.lockInEndDate) {
+        const daysUntilLockInEnds = getDaysFromToday(
+          lease.lockInEndDate
+        );
+
+        if (
+          daysUntilLockInEnds >= 0 &&
+          daysUntilLockInEnds <= 90
+        ) {
+          lockInEnding.push({
+            ...leaseData,
+            daysUntilLockInEnds,
+          });
+        }
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          expiringWithin30Days: expiringLeases.filter(
+            (lease) => lease.daysUntilExpiry <= 30
+          ).length,
+          expiringWithin60Days: expiringLeases.filter(
+            (lease) =>
+              lease.daysUntilExpiry > 30 &&
+              lease.daysUntilExpiry <= 60
+          ).length,
+          expiringWithin90Days: expiringLeases.filter(
+            (lease) =>
+              lease.daysUntilExpiry > 60 &&
+              lease.daysUntilExpiry <= 90
+          ).length,
+          renewalOverdue: renewalOverdue.length,
+          upcomingRenewals: upcomingRenewals.length,
+          lockInEnding: lockInEnding.length,
+          expired: expiredCount,
+        },
+        expiringLeases,
+        renewalOverdue,
+        upcomingRenewals,
+        lockInEnding,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import LeaseMonitoring from "./lease-monitoring";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
@@ -234,6 +235,8 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
           </div>
           <button onClick={loadLeases} style={buttonStyle}>Refresh</button>
         </div>
+
+        <LeaseMonitoring />
 
         <section style={gridStyle}>
           {[
@@ -539,6 +542,7 @@ const closeButtonStyle: React.CSSProperties = {
 const sectionTitle: React.CSSProperties = {
   fontSize: 16, fontWeight: 700, marginTop: 25, marginBottom: 13,
 };
+
 
 
 
