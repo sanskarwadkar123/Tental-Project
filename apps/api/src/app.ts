@@ -18,6 +18,7 @@ import leaseRoutes from "./modules/leases/lease.routes";
 import documentRoutes from "./modules/documents/document.routes";
 import taskRoutes from "./modules/tasks-activities/task.routes";
 import activityRoutes from "./modules/tasks-activities/activity.routes";
+import reportRoutes from "./modules/reports/report.routes";
 
 const app = express();
 
@@ -47,6 +48,7 @@ app.use("/api/v1/leases", leaseRoutes);
 app.use("/api/v1/documents", documentRoutes);
 app.use("/api/v1/tasks", taskRoutes);
 app.use("/api/v1/activities", activityRoutes);
+app.use("/api/v1/reports", reportRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({

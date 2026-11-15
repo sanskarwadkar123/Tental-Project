@@ -1987,3 +1987,233 @@ a {
   }
 }
 
+
+/* ========================================
+   REPORTS & ANALYTICS
+======================================== */
+
+.report-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.report-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.report-eyebrow {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.report-page-header h1 {
+  margin: 7px 0;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.report-page-header p,
+.report-muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.report-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.report-refresh-button:hover {
+  background: var(--surface-hover);
+}
+
+.report-refresh-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.report-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.report-section-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.report-section-heading span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.report-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.report-metric-card {
+  min-width: 0;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.report-metric-card:hover {
+  border-color: rgba(113, 152, 235, 0.55);
+  transform: translateY(-2px);
+}
+
+.report-metric-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.report-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: rgba(113, 152, 235, 0.12);
+  color: var(--accent);
+}
+
+.report-metric-value {
+  display: block;
+  margin: 15px 0 5px;
+  font-size: 23px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.report-metric-card > small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.report-two-column {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.report-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.report-breakdown-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.report-breakdown-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.report-breakdown-label span {
+  color: var(--muted);
+}
+
+.report-bar-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface-hover);
+}
+
+.report-bar-fill {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 20px;
+  background: linear-gradient(90deg, #4268b6, #7198eb);
+  transition: width 0.3s ease;
+}
+
+.report-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #ff9999;
+}
+
+.report-error p {
+  margin: 0;
+}
+
+.report-error button {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.report-bottom-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.report-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .report-metrics-grid,
+  .report-bottom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .report-two-column,
+  .report-metrics-grid,
+  .report-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .report-page-header h1 {
+    font-size: 21px;
+  }
+
+  .report-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

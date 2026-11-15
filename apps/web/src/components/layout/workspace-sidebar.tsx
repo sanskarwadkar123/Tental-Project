@@ -1,10 +1,11 @@
-
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   Activity,
   Building2,
   CalendarDays,
+  ChartNoAxesCombined,
   ClipboardList,
   FileText,
   FolderKanban,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 
 const mainNavigation = [
-  { label: "Dashboard", icon: LayoutDashboard, href: "/", active: true },
+  { label: "Dashboard", icon: LayoutDashboard, href: "/" },
   { label: "CRM & Clients", icon: Users, href: "/crm" },
   { label: "Engagements", icon: FolderKanban, href: "/engagements" },
   { label: "Requirements", icon: ClipboardList, href: "/requirements" },
@@ -30,6 +31,7 @@ const mainNavigation = [
   { label: "Financial Analysis", icon: Wallet, href: "/financial-analysis" },
   { label: "Negotiations", icon: Handshake, href: "/negotiations" },
   { label: "Lease Management", icon: FileText, href: "/leases" },
+  { label: "Reports & Analytics", icon: ChartNoAxesCombined, href: "/reports" },
 ];
 
 const operationsNavigation = [
@@ -39,6 +41,8 @@ const operationsNavigation = [
 ];
 
 export default function WorkspaceSidebar() {
+  const pathname = usePathname();
+
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -65,11 +69,11 @@ export default function WorkspaceSidebar() {
       <div className="nav-label">WORKSPACE</div>
 
       <nav>
-        {mainNavigation.map(({ label, icon: Icon, href, active }) => (
+        {mainNavigation.map(({ label, icon: Icon, href }) => (
           <a
             key={label}
             href={href}
-            className={`nav-item ${active ? "active" : ""}`}
+            className={`nav-item ${pathname === href ? "active" : ""}`}
           >
             <Icon size={17} />
             <span>{label}</span>
@@ -82,7 +86,11 @@ export default function WorkspaceSidebar() {
 
       <nav>
         {operationsNavigation.map(({ label, icon: Icon, href }) => (
-          <a key={label} className="nav-item" href={href}>
+          <a
+            key={label}
+            className={`nav-item ${pathname === href ? "active" : ""}`}
+            href={href}
+          >
             <Icon size={17} />
             <span>{label}</span>
           </a>
