@@ -1,4 +1,5 @@
-
+@import "tailwindcss" source(none);
+@source "./";
 /* ========================================
    FOUNDATION: THEME AND GLOBAL STYLES
 ======================================== */
@@ -1777,3 +1778,212 @@ a {
     padding-top: 42px;
   }
 }
+
+/* ========================================
+   TASKS & ACTIVITIES MODULE
+======================================== */
+
+.ta-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ta-error {
+  padding: 12px 16px;
+  border: 1px solid #a94444;
+  border-radius: 8px;
+  color: #ffaaaa;
+  background: rgba(169, 68, 68, 0.12);
+}
+
+.ta-overdue {
+  color: #ff7777;
+  font-weight: 600;
+}
+
+.ta-overdue small {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.ta-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ta-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 17px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ta-tab:hover {
+  color: var(--text);
+  background: rgba(113, 152, 235, 0.05);
+}
+
+.ta-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.ta-tab span {
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: var(--surface-hover);
+  font-size: 11px;
+}
+
+.ta-search {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+}
+
+.ta-search > svg {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  left: 12px;
+  color: var(--muted);
+}
+
+.ta-search .ui-input {
+  padding-left: 36px;
+}
+
+.ta-filter {
+  min-width: 150px;
+}
+
+.ta-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ta-loading,
+.ta-muted {
+  padding: 22px;
+  color: var(--muted);
+}
+
+.ta-textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.ta-full-width {
+  grid-column: 1 / -1;
+}
+
+.ta-details {
+  display: grid;
+  gap: 18px;
+}
+
+.ta-details > div:not(.crm-modal-actions) {
+  display: grid;
+  gap: 5px;
+}
+
+.ta-details small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ta-details strong {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ta-details p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ta-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.ta-timeline-item {
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ta-timeline-item:last-child {
+  border-bottom: none;
+}
+
+.ta-timeline-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: rgba(113, 152, 235, 0.12);
+}
+
+.ta-timeline-content {
+  min-width: 0;
+}
+
+.ta-timeline-content strong {
+  color: var(--text);
+}
+
+.ta-timeline-content p {
+  margin: 3px 0;
+  color: var(--muted);
+}
+
+.ta-timeline-content small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 768px) {
+  .ta-tabs {
+    overflow-x: auto;
+  }
+
+  .ta-tab {
+    white-space: nowrap;
+  }
+
+  .ta-search,
+  .ta-filter {
+    width: 100%;
+    min-width: 100%;
+  }
+
+  .ta-row-actions {
+    gap: 0;
+  }
+
+  .ta-full-width {
+    grid-column: auto;
+  }
+}
+

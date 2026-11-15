@@ -16,6 +16,8 @@ import financialAnalysisRoutes from "./modules/financial-analysis/financial-anal
 import negotiationRoutes from "./modules/negotiations/negotiation.routes";
 import leaseRoutes from "./modules/leases/lease.routes";
 import documentRoutes from "./modules/documents/document.routes";
+import taskRoutes from "./modules/tasks-activities/task.routes";
+import activityRoutes from "./modules/tasks-activities/activity.routes";
 
 const app = express();
 
@@ -43,6 +45,8 @@ app.use("/api/v1/financial-analysis", financialAnalysisRoutes);
 app.use("/api/v1/negotiations", negotiationRoutes);
 app.use("/api/v1/leases", leaseRoutes);
 app.use("/api/v1/documents", documentRoutes);
+app.use("/api/v1/tasks", taskRoutes);
+app.use("/api/v1/activities", activityRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({
@@ -116,5 +120,6 @@ app.use(errorHandler);
 
 export default app;
   
+
 
 
