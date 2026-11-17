@@ -1,7 +1,8 @@
-import { Request, Response, NextFunction } from "express";
+
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
-import Requirement from "./requirement.model";
+import Requirement, { type IRequirement } from "./requirement.model";
 import Client from "../clients/client.model";
 import Engagement from "../engagements/engagement.model";
 
@@ -10,6 +11,54 @@ import {
   updateRequirementSchema,
 } from "./requirement.validation";
 
+type RequirementScope = {
+  client?: {
+    $in: mongoose.Types.ObjectId[];
+  };
+  engagement?: {
+    $in: mongoose.Types.ObjectId[];
+  };
+};
+
+// Determines which requirements a user is allowed to access.
+async function getRequirementScope(
+  req: Request
+): Promise<RequirementScope | null> {
+  if (!req.user) return null;
+
+  switch (req.user.role) {
+    case "Super Admin":
+    case "Admin":
+    case "Manager":
+    case "Analyst":
+      return {};
+
+    case "Consultant": {
+      const engagementIds = await Engagement.distinct("_id", {
+        assignedConsultant: req.user.id,
+      });
+
+      return {
+        engagement: { $in: engagementIds },
+      };
+    }
+
+    case "Tenant": {
+      const clientIds = await Client.distinct("_id", {
+        tenantUser: req.user.id,
+      });
+
+      return {
+        client: { $in: clientIds },
+      };
+    }
+
+    default:
+      return null;
+  }
+}
+
+// Ensures the selected engagement belongs to the selected client.
 async function validateRelationship(
   clientId: string,
   engagementId: string
@@ -88,12 +137,22 @@ export async function createRequirement(
 }
 
 export async function getRequirements(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const requirements = await Requirement.find()
+    const scope = await getRequirementScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view requirements.",
+      });
+      return;
+    }
+
+    const requirements = await Requirement.find(scope)
       .populate("client", "name company email")
       .populate("engagement", "title engagementType status")
       .sort({ createdAt: -1 });
@@ -122,7 +181,20 @@ export async function getRequirementById(
       return;
     }
 
-    const requirement = await Requirement.findById(req.params.id)
+    const scope = await getRequirementScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view requirements.",
+      });
+      return;
+    }
+
+    const requirement = await Requirement.findOne({
+      _id: req.params.id,
+      ...scope,
+    })
       .populate("client", "name company email")
       .populate("engagement", "title engagementType status");
 
@@ -168,7 +240,20 @@ export async function updateRequirement(
       return;
     }
 
-    const existing = await Requirement.findById(req.params.id);
+    const scope = await getRequirementScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to update requirements.",
+      });
+      return;
+    }
+
+    const existing = await Requirement.findOne({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!existing) {
       res.status(404).json({
@@ -178,9 +263,11 @@ export async function updateRequirement(
       return;
     }
 
-    const clientId = parsed.data.client || existing.client.toString();
+    const clientId =
+      parsed.data.client ?? existing.client.toString();
+
     const engagementId =
-      parsed.data.engagement || existing.engagement.toString();
+      parsed.data.engagement ?? existing.engagement.toString();
 
     const relationshipError = await validateRelationship(
       clientId,
@@ -195,13 +282,24 @@ export async function updateRequirement(
       return;
     }
 
-    const requirement = await Requirement.findByIdAndUpdate(
-      req.params.id,
+    const requirement = await Requirement.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        ...scope,
+      },
       parsed.data,
       { new: true, runValidators: true }
     )
       .populate("client", "name company email")
       .populate("engagement", "title engagementType status");
+
+    if (!requirement) {
+      res.status(404).json({
+        success: false,
+        message: "Requirement not found.",
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,
@@ -227,7 +325,20 @@ export async function deleteRequirement(
       return;
     }
 
-    const requirement = await Requirement.findByIdAndDelete(req.params.id);
+    const scope = await getRequirementScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to delete requirements.",
+      });
+      return;
+    }
+
+    const requirement = await Requirement.findOneAndDelete({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!requirement) {
       res.status(404).json({

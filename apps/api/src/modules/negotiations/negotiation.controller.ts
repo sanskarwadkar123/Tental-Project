@@ -1,4 +1,5 @@
-import { Request, Response, NextFunction } from "express";
+
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import Negotiation from "./negotiation.model";
@@ -12,19 +13,67 @@ import {
   addNegotiationOfferSchema,
 } from "./negotiation.validation";
 
+type AuthUser = NonNullable<Request["user"]>;
+
+const managementRoles = [
+  "Super Admin",
+  "Admin",
+  "Manager",
+  "Consultant",
+];
+
+const deleteRoles = ["Super Admin", "Admin"];
+
+function hasRole(user: AuthUser, roles: string[]) {
+  return roles.includes(user.role);
+}
+
+async function getNegotiationScope(user: AuthUser) {
+  if (
+    ["Super Admin", "Admin", "Manager", "Analyst"].includes(user.role)
+  ) {
+    return {};
+  }
+
+  if (!mongoose.isValidObjectId(user.id)) {
+    return { _id: { $exists: false } };
+  }
+
+  const userId = new mongoose.Types.ObjectId(user.id);
+
+  if (user.role === "Consultant") {
+    const clientIds = await Client.distinct("_id", {
+      assignedConsultant: userId,
+    });
+
+    return { client: { $in: clientIds } };
+  }
+
+  if (user.role === "Tenant") {
+    const clientIds = await Client.distinct("_id", {
+      tenantUser: userId,
+    });
+
+    return { client: { $in: clientIds } };
+  }
+
+  return { _id: { $exists: false } };
+}
+
 async function validateRelationships(
   clientId: string,
   engagementId: string,
-  proposalId: string
+  proposalId: string,
+  user: AuthUser
 ): Promise<string | null> {
   const ids = [clientId, engagementId, proposalId];
 
-  if (!ids.every(id => mongoose.isValidObjectId(id))) {
+  if (!ids.every((id) => mongoose.isValidObjectId(id))) {
     return "One or more selected record IDs are invalid.";
   }
 
   const [client, engagement, proposal] = await Promise.all([
-    Client.exists({ _id: clientId }),
+    Client.findById(clientId),
     Engagement.findOne({ _id: engagementId, client: clientId }),
     Proposal.findOne({
       _id: proposalId,
@@ -43,21 +92,48 @@ async function validateRelationships(
     return "The selected proposal does not belong to this client and engagement or was not found.";
   }
 
+  if (
+    user.role === "Consultant" &&
+    String(client.assignedConsultant) !== user.id
+  ) {
+    return "You can only manage negotiations for clients assigned to you.";
+  }
+
   return null;
 }
 
-const negotiationPopulation = [
-  { path: "client", select: "name company email phone" },
-  { path: "engagement", select: "title engagementType status" },
-  {
-    path: "proposal",
-    select: "title proposalNumber monthlyRent securityDeposit status property",
-    populate: {
-      path: "property",
-      select: "propertyName locality city",
+function getNegotiationPopulation(user: AuthUser) {
+  const isTenant = user.role === "Tenant";
+
+  return [
+    {
+      path: "client",
+      select: isTenant ? "name company" : "name company email phone",
     },
-  },
-];
+    {
+      path: "engagement",
+      select: "title engagementType status",
+    },
+    {
+      path: "proposal",
+      select: "title proposalNumber monthlyRent securityDeposit status property",
+      populate: {
+        path: "property",
+        select: "propertyName locality city",
+      },
+    },
+  ];
+}
+
+function sanitizeNegotiationForTenant(negotiation: any, user: AuthUser) {
+  const result = negotiation.toObject();
+
+  if (user.role === "Tenant") {
+    delete result.notes;
+  }
+
+  return result;
+}
 
 export async function createNegotiation(
   req: Request,
@@ -65,6 +141,14 @@ export async function createNegotiation(
   next: NextFunction
 ) {
   try {
+    if (!req.user || !hasRole(req.user, managementRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to create negotiations.",
+      });
+      return;
+    }
+
     const parsed = createNegotiationSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -79,7 +163,8 @@ export async function createNegotiation(
     const relationshipError = await validateRelationships(
       parsed.data.client,
       parsed.data.engagement,
-      parsed.data.proposal
+      parsed.data.proposal,
+      req.user
     );
 
     if (relationshipError) {
@@ -91,7 +176,8 @@ export async function createNegotiation(
     }
 
     const negotiation = await Negotiation.create(parsed.data);
-    await negotiation.populate(negotiationPopulation);
+
+    await negotiation.populate(getNegotiationPopulation(req.user));
 
     res.status(201).json({
       success: true,
@@ -104,19 +190,31 @@ export async function createNegotiation(
 }
 
 export async function getNegotiations(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const negotiations = await Negotiation.find()
-      .populate(negotiationPopulation)
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const scope = await getNegotiationScope(req.user);
+
+    const negotiations = await Negotiation.find(scope)
+      .populate(getNegotiationPopulation(req.user))
       .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
       count: negotiations.length,
-      data: negotiations,
+      data: negotiations.map((negotiation) =>
+        sanitizeNegotiationForTenant(negotiation, req.user!)
+      ),
     });
   } catch (error) {
     next(error);
@@ -129,6 +227,14 @@ export async function getNegotiationById(
   next: NextFunction
 ) {
   try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
       res.status(400).json({
         success: false,
@@ -137,8 +243,12 @@ export async function getNegotiationById(
       return;
     }
 
-    const negotiation = await Negotiation.findById(req.params.id)
-      .populate(negotiationPopulation);
+    const scope = await getNegotiationScope(req.user);
+
+    const negotiation = await Negotiation.findOne({
+      _id: req.params.id,
+      ...scope,
+    }).populate(getNegotiationPopulation(req.user));
 
     if (!negotiation) {
       res.status(404).json({
@@ -150,7 +260,7 @@ export async function getNegotiationById(
 
     res.status(200).json({
       success: true,
-      data: negotiation,
+      data: sanitizeNegotiationForTenant(negotiation, req.user),
     });
   } catch (error) {
     next(error);
@@ -163,6 +273,14 @@ export async function updateNegotiation(
   next: NextFunction
 ) {
   try {
+    if (!req.user || !hasRole(req.user, managementRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to update negotiations.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
       res.status(400).json({
         success: false,
@@ -182,7 +300,12 @@ export async function updateNegotiation(
       return;
     }
 
-    const existing = await Negotiation.findById(req.params.id);
+    const scope = await getNegotiationScope(req.user);
+
+    const existing = await Negotiation.findOne({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!existing) {
       res.status(404).json({
@@ -216,11 +339,19 @@ export async function updateNegotiation(
       return;
     }
 
-    const negotiation = await Negotiation.findByIdAndUpdate(
-      req.params.id,
+    const negotiation = await Negotiation.findOneAndUpdate(
+      { _id: req.params.id, ...scope },
       parsed.data,
       { new: true, runValidators: true }
-    ).populate(negotiationPopulation);
+    ).populate(getNegotiationPopulation(req.user));
+
+    if (!negotiation) {
+      res.status(404).json({
+        success: false,
+        message: "Negotiation not found.",
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,
@@ -238,6 +369,14 @@ export async function deleteNegotiation(
   next: NextFunction
 ) {
   try {
+    if (!req.user || !hasRole(req.user, deleteRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to delete negotiations.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
       res.status(400).json({
         success: false,
@@ -271,6 +410,30 @@ export async function addNegotiationOffer(
   next: NextFunction
 ) {
   try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const allowedOfferRoles = [
+      "Super Admin",
+      "Admin",
+      "Manager",
+      "Consultant",
+      "Tenant",
+    ];
+
+    if (!hasRole(req.user, allowedOfferRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to submit negotiation offers.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
       res.status(400).json({
         success: false,
@@ -290,7 +453,12 @@ export async function addNegotiationOffer(
       return;
     }
 
-    const negotiation = await Negotiation.findById(req.params.id);
+    const scope = await getNegotiationScope(req.user);
+
+    const negotiation = await Negotiation.findOne({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!negotiation) {
       res.status(404).json({
@@ -323,8 +491,12 @@ export async function addNegotiationOffer(
 
     const roundNumber = negotiation.offerHistory.length + 1;
 
+    const submittedBy =
+      req.user.role === "Tenant" ? "Tenant" : parsed.data.submittedBy;
+
     negotiation.offerHistory.push({
       ...parsed.data,
+      submittedBy,
       roundNumber,
       submittedAt: new Date(),
     });
@@ -335,12 +507,12 @@ export async function addNegotiationOffer(
       parsed.data.offerType === "Counteroffer" ? "Countered" : "Submitted";
 
     await negotiation.save();
-    await negotiation.populate(negotiationPopulation);
+    await negotiation.populate(getNegotiationPopulation(req.user));
 
     res.status(201).json({
       success: true,
       message: "Negotiation offer added successfully.",
-      data: negotiation,
+      data: sanitizeNegotiationForTenant(negotiation, req.user),
     });
   } catch (error) {
     next(error);

@@ -1,11 +1,69 @@
-import { Request, Response, NextFunction } from "express";
+
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import Property from "./property.model";
+import User from "../users/user.model";
+
 import {
   createPropertySchema,
   updatePropertySchema,
 } from "./property.validation";
+
+function getPropertyScope(req: Request): Record<string, unknown> | null {
+  if (!req.user) return null;
+
+  switch (req.user.role) {
+    case "Super Admin":
+    case "Admin":
+    case "Manager":
+    case "Analyst":
+      return {};
+
+    case "Consultant":
+      return { assignedConsultant: req.user.id };
+
+    case "Tenant":
+      return { status: "Available" };
+
+    default:
+      return null;
+  }
+}
+
+function getPropertyProjection(req: Request): string {
+  if (req.user?.role === "Tenant") {
+    return [
+      "-landlordName",
+      "-landlordPhone",
+      "-landlordEmail",
+      "-notes",
+      "-assignedConsultant",
+    ].join(" ");
+  }
+
+  return "";
+}
+
+async function validateConsultantAssignment(
+  consultantId: string | undefined
+): Promise<boolean> {
+  if (consultantId === undefined || consultantId === "") {
+    return true;
+  }
+
+  if (!mongoose.isValidObjectId(consultantId)) {
+    return false;
+  }
+
+  const consultant = await User.findOne({
+    _id: consultantId,
+    role: "Consultant",
+    status: "Active",
+  });
+
+  return Boolean(consultant);
+}
 
 export async function createProperty(
   req: Request,
@@ -20,6 +78,18 @@ export async function createProperty(
         success: false,
         message: "Invalid property information.",
         errors: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const validAssignment = await validateConsultantAssignment(
+      parsed.data.assignedConsultant
+    );
+
+    if (!validAssignment) {
+      res.status(400).json({
+        success: false,
+        message: "Assigned consultant must be an active Consultant user ID.",
       });
       return;
     }
@@ -42,11 +112,26 @@ export async function getProperties(
   next: NextFunction
 ) {
   try {
-    const filter: Record<string, unknown> = {};
+    const scope = getPropertyScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view properties.",
+      });
+      return;
+    }
+
+    const filter: Record<string, unknown> = { ...scope };
 
     if (req.query.city) {
+      const city = String(req.query.city).replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
       filter.city = {
-        $regex: String(req.query.city),
+        $regex: city,
         $options: "i",
       };
     }
@@ -56,7 +141,10 @@ export async function getProperties(
     }
 
     if (req.query.status) {
-      filter.status = req.query.status;
+      // Tenants cannot override the Available-only restriction.
+      if (req.user?.role !== "Tenant") {
+        filter.status = req.query.status;
+      }
     }
 
     if (req.query.search) {
@@ -64,6 +152,7 @@ export async function getProperties(
     }
 
     const properties = await Property.find(filter)
+      .select(getPropertyProjection(req))
       .sort({ createdAt: -1 });
 
     res.status(200).json({
@@ -90,7 +179,20 @@ export async function getPropertyById(
       return;
     }
 
-    const property = await Property.findById(req.params.id);
+    const scope = getPropertyScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view properties.",
+      });
+      return;
+    }
+
+    const property = await Property.findOne({
+      _id: req.params.id,
+      ...scope,
+    }).select(getPropertyProjection(req));
 
     if (!property) {
       res.status(404).json({
@@ -130,6 +232,18 @@ export async function updateProperty(
         success: false,
         message: "Invalid property information.",
         errors: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const validAssignment = await validateConsultantAssignment(
+      parsed.data.assignedConsultant
+    );
+
+    if (!validAssignment) {
+      res.status(400).json({
+        success: false,
+        message: "Assigned consultant must be an active Consultant user ID.",
       });
       return;
     }

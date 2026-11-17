@@ -1,4 +1,4 @@
-import { Schema, model, models } from "mongoose";
+import { Schema, model, models, Types } from "mongoose";
 
 export type ClientStatus = "Active" | "Pending" | "Inactive";
 export type ClientType = "Individual" | "Company";
@@ -15,6 +15,13 @@ export interface IClient {
   website?: string;
   address?: string;
   gstNumber?: string;
+
+  // Linked tenant login account
+  tenantUser?: Types.ObjectId;
+
+  // Consultant assigned to this client
+  assignedConsultant?: Types.ObjectId;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +54,20 @@ const clientSchema = new Schema<IClient>(
     website: { type: String, trim: true, maxlength: 255 },
     address: { type: String, trim: true, maxlength: 500 },
     gstNumber: { type: String, trim: true, uppercase: true, maxlength: 15 },
+
+    tenantUser: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      unique: true,
+      sparse: true,
+    },
+
+    assignedConsultant: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
   },
   {
     timestamps: true,

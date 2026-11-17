@@ -1,4 +1,6 @@
+
 import { Router } from "express";
+import { requireRoles } from "../users/auth.middleware";
 import {
   createLease,
   getLeases,
@@ -10,11 +12,15 @@ import {
 
 const router = Router();
 
-router.post("/", createLease);
+const leaseManagers = ["Super Admin", "Admin", "Manager"] as const;
+const leaseAdministrators = ["Super Admin", "Admin"] as const;
+
 router.get("/monitoring", getLeaseMonitoring);
 router.get("/", getLeases);
 router.get("/:id", getLeaseById);
-router.patch("/:id", updateLease);
-router.delete("/:id", deleteLease);
+
+router.post("/", requireRoles(...leaseManagers), createLease);
+router.patch("/:id", requireRoles(...leaseManagers), updateLease);
+router.delete("/:id", requireRoles(...leaseAdministrators), deleteLease);
 
 export default router;

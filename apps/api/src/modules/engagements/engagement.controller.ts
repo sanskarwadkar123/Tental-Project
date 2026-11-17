@@ -1,12 +1,86 @@
-import { Request, Response, NextFunction } from "express";
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import Engagement from "./engagement.model";
 import Client from "../clients/client.model";
+import User from "../users/user.model";
+
 import {
   createEngagementSchema,
   updateEngagementSchema,
 } from "./engagement.validation";
+
+// ============================================
+// ENGAGEMENT ACCESS SCOPE
+// ============================================
+
+async function getEngagementScope(req: Request) {
+  if (!req.user) {
+    return null;
+  }
+
+  switch (req.user.role) {
+    case "Super Admin":
+    case "Admin":
+    case "Manager":
+    case "Analyst":
+      return {};
+
+    case "Consultant":
+      return {
+        assignedConsultant: req.user.id,
+      };
+
+    case "Tenant": {
+      const clientIds = await Client.find({
+        tenantUser: req.user.id,
+      }).distinct("_id");
+
+      return {
+        client: { $in: clientIds },
+      };
+    }
+
+    default:
+      return null;
+  }
+}
+
+// ============================================
+// VALIDATE CONSULTANT
+// ============================================
+
+async function validateConsultant(
+  consultantId: string | null | undefined
+): Promise<boolean> {
+  if (consultantId === undefined || consultantId === null) {
+    return true;
+  }
+
+  if (!mongoose.isValidObjectId(consultantId)) {
+    return false;
+  }
+
+  const consultant = await User.findOne({
+    _id: consultantId,
+    role: "Consultant",
+    status: "Active",
+  });
+
+  return Boolean(consultant);
+}
+
+// ============================================
+// VALIDATE CLIENT
+// ============================================
+
+async function validateClient(clientId: string) {
+  return Client.exists({ _id: clientId });
+}
+
+// ============================================
+// CREATE ENGAGEMENT
+// ============================================
 
 export async function createEngagement(
   req: Request,
@@ -19,20 +93,30 @@ export async function createEngagement(
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message: "Invalid engagement information",
+        message: "Invalid engagement information.",
         errors: parsed.error.flatten(),
       });
       return;
     }
 
-    const clientExists = await Client.exists({
-      _id: parsed.data.client,
-    });
+    const clientExists = await validateClient(parsed.data.client);
 
     if (!clientExists) {
       res.status(404).json({
         success: false,
         message: "The selected client was not found.",
+      });
+      return;
+    }
+
+    const consultantValid = await validateConsultant(
+      parsed.data.assignedConsultant
+    );
+
+    if (!consultantValid) {
+      res.status(400).json({
+        success: false,
+        message: "Assigned consultant must be an active Consultant account.",
       });
       return;
     }
@@ -43,7 +127,7 @@ export async function createEngagement(
 
     res.status(201).json({
       success: true,
-      message: "Engagement created successfully",
+      message: "Engagement created successfully.",
       data: engagement,
     });
   } catch (error) {
@@ -51,13 +135,27 @@ export async function createEngagement(
   }
 }
 
+// ============================================
+// GET ALL ENGAGEMENTS
+// ============================================
+
 export async function getEngagements(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const engagements = await Engagement.find()
+    const scope = await getEngagementScope(req);
+
+    if (scope === null) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view engagements.",
+      });
+      return;
+    }
+
+    const engagements = await Engagement.find(scope)
       .populate("client", "name company email")
       .sort({ createdAt: -1 });
 
@@ -70,6 +168,10 @@ export async function getEngagements(
     next(error);
   }
 }
+
+// ============================================
+// GET ENGAGEMENT BY ID
+// ============================================
 
 export async function getEngagementById(
   req: Request,
@@ -85,8 +187,20 @@ export async function getEngagementById(
       return;
     }
 
-    const engagement = await Engagement.findById(req.params.id)
-      .populate("client", "name company email");
+    const scope = await getEngagementScope(req);
+
+    if (scope === null) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view engagements.",
+      });
+      return;
+    }
+
+    const engagement = await Engagement.findOne({
+      _id: req.params.id,
+      ...scope,
+    }).populate("client", "name company email");
 
     if (!engagement) {
       res.status(404).json({
@@ -104,6 +218,10 @@ export async function getEngagementById(
     next(error);
   }
 }
+
+// ============================================
+// UPDATE ENGAGEMENT
+// ============================================
 
 export async function updateEngagement(
   req: Request,
@@ -124,16 +242,24 @@ export async function updateEngagement(
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message: "Invalid engagement information",
+        message: "Invalid engagement information.",
         errors: parsed.error.flatten(),
       });
       return;
     }
 
-    if (parsed.data.client) {
-      const clientExists = await Client.exists({
-        _id: parsed.data.client,
+    const scope = await getEngagementScope(req);
+
+    if (scope === null) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to update engagements.",
       });
+      return;
+    }
+
+    if (parsed.data.client) {
+      const clientExists = await validateClient(parsed.data.client);
 
       if (!clientExists) {
         res.status(404).json({
@@ -144,10 +270,28 @@ export async function updateEngagement(
       }
     }
 
-    const engagement = await Engagement.findByIdAndUpdate(
-      req.params.id,
+    const consultantValid = await validateConsultant(
+      parsed.data.assignedConsultant
+    );
+
+    if (!consultantValid) {
+      res.status(400).json({
+        success: false,
+        message: "Assigned consultant must be an active Consultant account.",
+      });
+      return;
+    }
+
+    const engagement = await Engagement.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        ...scope,
+      },
       parsed.data,
-      { new: true, runValidators: true }
+      {
+        new: true,
+        runValidators: true,
+      }
     ).populate("client", "name company email");
 
     if (!engagement) {
@@ -160,13 +304,17 @@ export async function updateEngagement(
 
     res.status(200).json({
       success: true,
-      message: "Engagement updated successfully",
+      message: "Engagement updated successfully.",
       data: engagement,
     });
   } catch (error) {
     next(error);
   }
 }
+
+// ============================================
+// DELETE ENGAGEMENT
+// ============================================
 
 export async function deleteEngagement(
   req: Request,
@@ -182,7 +330,20 @@ export async function deleteEngagement(
       return;
     }
 
-    const engagement = await Engagement.findByIdAndDelete(req.params.id);
+    const scope = await getEngagementScope(req);
+
+    if (scope === null) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to delete engagements.",
+      });
+      return;
+    }
+
+    const engagement = await Engagement.findOneAndDelete({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!engagement) {
       res.status(404).json({
@@ -194,7 +355,7 @@ export async function deleteEngagement(
 
     res.status(200).json({
       success: true,
-      message: "Engagement deleted successfully",
+      message: "Engagement deleted successfully.",
     });
   } catch (error) {
     next(error);

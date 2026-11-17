@@ -4,7 +4,12 @@ import helmet from "helmet";
 import type { ErrorRequestHandler } from "express";
 
 import { env } from "./config/env";
+
 import healthRoutes from "./modules/health/health.routes";
+import authRoutes from "./modules/users/auth.routes";
+import invitationRoutes from "./modules/users/invitation.routes";
+import { requireAuth } from "./modules/users/auth.middleware";
+
 import clientRoutes from "./modules/clients/client.routes";
 import engagementRoutes from "./modules/engagements/engagement.routes";
 import requirementRoutes from "./modules/requirements/requirement.routes";
@@ -22,10 +27,18 @@ import reportRoutes from "./modules/reports/report.routes";
 
 const app = express();
 
+// ============================================
+// GLOBAL MIDDLEWARE
+// ============================================
+
 app.use(helmet());
 app.use(cors({ origin: env.clientOrigin, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// ============================================
+// PUBLIC ROUTES
+// ============================================
 
 app.get("/api/v1", (_req, res) => {
   res.json({
@@ -35,6 +48,20 @@ app.get("/api/v1", (_req, res) => {
 });
 
 app.use("/api/v1/health", healthRoutes);
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/invitations", invitationRoutes);
+
+// ============================================
+// AUTHENTICATION PROTECTION
+// All business routes below require a valid JWT.
+// ============================================
+
+app.use("/api/v1", requireAuth);
+
+// ============================================
+// PROTECTED BUSINESS ROUTES
+// ============================================
+
 app.use("/api/v1/clients", clientRoutes);
 app.use("/api/v1/engagements", engagementRoutes);
 app.use("/api/v1/requirements", requirementRoutes);
@@ -50,12 +77,20 @@ app.use("/api/v1/tasks", taskRoutes);
 app.use("/api/v1/activities", activityRoutes);
 app.use("/api/v1/reports", reportRoutes);
 
+// ============================================
+// 404 HANDLER
+// ============================================
+
 app.use((_req, res) => {
   res.status(404).json({
     success: false,
     message: "Route not found",
   });
 });
+
+// ============================================
+// GLOBAL ERROR HANDLER
+// ============================================
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   const err = error as {
@@ -78,7 +113,10 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
-  if (err.message === "Unsupported file type. Only PDF, JPG and PNG are allowed.") {
+  if (
+    err.message ===
+    "Unsupported file type. Only PDF, JPG and PNG are allowed."
+  ) {
     res.status(400).json({
       success: false,
       message: err.message,
@@ -121,7 +159,3 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
 app.use(errorHandler);
 
 export default app;
-  
-
-
-

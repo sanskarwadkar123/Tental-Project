@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+const objectIdSchema = z.string().regex(
+  /^[a-fA-F0-9]{24}$/,
+  "Invalid consultant ID"
+);
+
 export const createClientSchema = z.object({
   name: z.string()
     .trim()
@@ -54,6 +59,8 @@ export const createClientSchema = z.object({
       "Enter a valid 15-character GSTIN"
     )
     .optional(),
+
+  assignedConsultant: objectIdSchema.nullable().optional(),
 });
 
 export const updateClientSchema = createClientSchema

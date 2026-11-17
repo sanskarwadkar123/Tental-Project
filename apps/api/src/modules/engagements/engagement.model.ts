@@ -17,7 +17,7 @@ export interface IEngagement {
   title: string;
   client: Types.ObjectId;
   engagementType: EngagementType;
-  assignedConsultant?: string;
+  assignedConsultant?: string | null;
   startDate: Date;
   targetDate?: Date;
   status: EngagementStatus;
@@ -54,6 +54,8 @@ const engagementSchema = new Schema<IEngagement>(
       type: String,
       trim: true,
       maxlength: 100,
+      default: null,
+      index: true,
     },
     startDate: {
       type: Date,

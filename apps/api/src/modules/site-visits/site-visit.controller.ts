@@ -1,4 +1,5 @@
-import { Request, Response, NextFunction } from "express";
+
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import SiteVisit from "./site-visit.model";
@@ -11,6 +12,47 @@ import {
   createSiteVisitSchema,
   updateSiteVisitSchema,
 } from "./site-visit.validation";
+
+async function getSiteVisitScope(
+  req: Request
+): Promise<Record<string, unknown> | null> {
+  if (!req.user) return null;
+
+  switch (req.user.role) {
+    case "Super Admin":
+    case "Admin":
+    case "Manager":
+    case "Analyst":
+      return {};
+
+    case "Consultant": {
+      const engagementIds = await Engagement.distinct("_id", {
+        assignedConsultant: req.user.id,
+      });
+
+      return { engagement: { $in: engagementIds } };
+    }
+
+    case "Tenant": {
+      const clientIds = await Client.distinct("_id", {
+        tenantUser: req.user.id,
+      });
+
+      return { client: { $in: clientIds } };
+    }
+
+    default:
+      return null;
+  }
+}
+
+function getSiteVisitProjection(req: Request): string {
+  if (req.user?.role === "Tenant") {
+    return "-internalNotes -assignedConsultant";
+  }
+
+  return "";
+}
 
 async function validateRelationships(
   propertyId: string,
@@ -62,10 +104,22 @@ async function validateRelationships(
 }
 
 const populateSiteVisit = [
-  { path: "property", select: "propertyName propertyType locality city address carpetArea monthlyRent status" },
-  { path: "requirement", select: "title propertyType preferredLocation" },
-  { path: "client", select: "name company email phone" },
-  { path: "engagement", select: "title engagementType status" },
+  {
+    path: "property",
+    select: "propertyName propertyType locality city address carpetArea monthlyRent status",
+  },
+  {
+    path: "requirement",
+    select: "title propertyType preferredLocation",
+  },
+  {
+    path: "client",
+    select: "name company email phone",
+  },
+  {
+    path: "engagement",
+    select: "title engagementType status",
+  },
 ];
 
 export async function createSiteVisit(
@@ -114,12 +168,23 @@ export async function createSiteVisit(
 }
 
 export async function getSiteVisits(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const siteVisits = await SiteVisit.find()
+    const scope = await getSiteVisitScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view site visits.",
+      });
+      return;
+    }
+
+    const siteVisits = await SiteVisit.find(scope)
+      .select(getSiteVisitProjection(req))
       .populate(populateSiteVisit)
       .sort({ visitDate: 1, startTime: 1 });
 
@@ -147,7 +212,21 @@ export async function getSiteVisitById(
       return;
     }
 
-    const siteVisit = await SiteVisit.findById(req.params.id)
+    const scope = await getSiteVisitScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view site visits.",
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.findOne({
+      _id: req.params.id,
+      ...scope,
+    })
+      .select(getSiteVisitProjection(req))
       .populate(populateSiteVisit);
 
     if (!siteVisit) {
@@ -192,7 +271,20 @@ export async function updateSiteVisit(
       return;
     }
 
-    const existing = await SiteVisit.findById(req.params.id);
+    const scope = await getSiteVisitScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to update site visits.",
+      });
+      return;
+    }
+
+    const existing = await SiteVisit.findOne({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!existing) {
       res.status(404).json({
@@ -217,11 +309,13 @@ export async function updateSiteVisit(
       return;
     }
 
-    const siteVisit = await SiteVisit.findByIdAndUpdate(
-      req.params.id,
+    const siteVisit = await SiteVisit.findOneAndUpdate(
+      { _id: req.params.id, ...scope },
       parsed.data,
       { new: true, runValidators: true }
-    ).populate(populateSiteVisit);
+    )
+      .select(getSiteVisitProjection(req))
+      .populate(populateSiteVisit);
 
     res.status(200).json({
       success: true,
@@ -247,7 +341,20 @@ export async function deleteSiteVisit(
       return;
     }
 
-    const siteVisit = await SiteVisit.findByIdAndDelete(req.params.id);
+    const scope = await getSiteVisitScope(req);
+
+    if (!scope) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to delete site visits.",
+      });
+      return;
+    }
+
+    const siteVisit = await SiteVisit.findOneAndDelete({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!siteVisit) {
       res.status(404).json({

@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -8,12 +9,28 @@ import {
   deleteProposal,
 } from "./proposal.controller";
 
+import { requireRoles } from "../users/auth.middleware";
+
 const router = Router();
 
-router.post("/", createProposal);
+const proposalManagers = [
+  "Super Admin",
+  "Admin",
+  "Manager",
+] as const;
+
+const proposalAdministrators = [
+  "Super Admin",
+  "Admin",
+] as const;
+
+// Read access is authenticated; controller enforces data scope.
 router.get("/", getProposals);
 router.get("/:id", getProposalById);
-router.patch("/:id", updateProposal);
-router.delete("/:id", deleteProposal);
+
+// Write access is role restricted.
+router.post("/", requireRoles(...proposalManagers), createProposal);
+router.patch("/:id", requireRoles(...proposalManagers), updateProposal);
+router.delete("/:id", requireRoles(...proposalAdministrators), deleteProposal);
 
 export default router;

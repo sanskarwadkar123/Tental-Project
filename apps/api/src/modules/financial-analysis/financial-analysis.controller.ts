@@ -1,14 +1,85 @@
+
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 
 import FinancialAnalysis from "./financial-analysis.model";
-import { createFinancialAnalysisSchema, updateFinancialAnalysisSchema } from "./financial-analysis.validation";
+import {
+  createFinancialAnalysisSchema,
+  updateFinancialAnalysisSchema,
+} from "./financial-analysis.validation";
 import { calculateLeaseCost } from "./financial-analysis.calculator";
 
 import Client from "../clients/client.model";
 import Engagement from "../engagements/engagement.model";
 import Requirement from "../requirements/requirement.model";
 import Property from "../properties/property.model";
+
+type AuthUser = NonNullable<Request["user"]>;
+
+const managementRoles = ["Super Admin", "Admin", "Manager"];
+const deleteRoles = ["Super Admin", "Admin"];
+
+function hasRole(user: AuthUser, roles: string[]) {
+  return roles.includes(user.role);
+}
+
+function canRead(user: AuthUser) {
+  return [
+    "Super Admin",
+    "Admin",
+    "Manager",
+    "Analyst",
+    "Consultant",
+    "Tenant",
+  ].includes(user.role);
+}
+
+function getTenantPropertySelect() {
+  return [
+    "propertyName",
+    "propertyType",
+    "address",
+    "locality",
+    "city",
+    "carpetArea",
+    "monthlyRent",
+    "maintenanceCharges",
+    "securityDeposit",
+    "status",
+  ].join(" ");
+}
+
+async function getAnalysisScope(user: AuthUser) {
+  if (
+    ["Super Admin", "Admin", "Manager", "Analyst"].includes(user.role)
+  ) {
+    return {};
+  }
+
+  if (!mongoose.isValidObjectId(user.id)) {
+    return { _id: { $exists: false } };
+  }
+
+  const userId = new mongoose.Types.ObjectId(user.id);
+
+  if (user.role === "Consultant") {
+    const clientIds = await Client.distinct("_id", {
+      assignedConsultant: userId,
+    });
+
+    return { client: { $in: clientIds } };
+  }
+
+  if (user.role === "Tenant") {
+    const clientIds = await Client.distinct("_id", {
+      tenantUser: userId,
+    });
+
+    return { client: { $in: clientIds } };
+  }
+
+  return { _id: { $exists: false } };
+}
 
 async function validateRelationships(
   clientId: string,
@@ -30,14 +101,22 @@ async function validateRelationships(
   ]);
 
   if (!client) throw new Error("Selected client was not found.");
-  if (!engagement) throw new Error("Engagement does not belong to the selected client.");
-  if (!requirement) throw new Error("Selected requirement was not found.");
+
+  if (!engagement) {
+    throw new Error("Engagement does not belong to the selected client.");
+  }
+
+  if (!requirement) {
+    throw new Error("Selected requirement was not found.");
+  }
 
   if (
     String(requirement.client) !== clientId ||
     String(requirement.engagement) !== engagementId
   ) {
-    throw new Error("Requirement does not belong to the selected client and engagement.");
+    throw new Error(
+      "Requirement does not belong to the selected client and engagement."
+    );
   }
 
   if (properties.length !== new Set(propertyIds).size) {
@@ -47,18 +126,33 @@ async function validateRelationships(
   return { properties };
 }
 
-const population = [
-  { path: "client", select: "name companyName email phone" },
+const internalPopulation = [
+  { path: "client", select: "name company email phone" },
   { path: "engagement", select: "title engagementType status" },
   { path: "requirement", select: "title propertyType preferredLocation" },
   {
     path: "properties",
-    select: "propertyName propertyType address locality city carpetArea monthlyRent maintenanceCharges securityDeposit status",
+    select:
+      "propertyName propertyType address locality city carpetArea monthlyRent maintenanceCharges securityDeposit status landlordName landlordPhone landlordEmail notes assignedConsultant",
   },
 ];
 
-function buildResults(analysis: any) {
-  const properties = analysis.properties.map((property: any) => {
+const tenantPopulation = [
+  { path: "client", select: "name company" },
+  { path: "engagement", select: "title engagementType status" },
+  { path: "requirement", select: "title propertyType preferredLocation" },
+  {
+    path: "properties",
+    select: getTenantPropertySelect(),
+  },
+];
+
+function getPopulation(user: AuthUser) {
+  return user.role === "Tenant" ? tenantPopulation : internalPopulation;
+}
+
+function buildResults(analysis: any, user: AuthUser) {
+  const properties = (analysis.properties || []).map((property: any) => {
     const result = calculateLeaseCost({
       monthlyRent: property.monthlyRent || 0,
       maintenanceCharges: property.maintenanceCharges || 0,
@@ -77,14 +171,28 @@ function buildResults(analysis: any) {
     };
   });
 
+  const result = analysis.toObject();
+
+  if (user.role === "Tenant") {
+    delete result.notes;
+  }
+
   return {
-    ...analysis.toObject(),
+    ...result,
     propertyComparisons: properties,
   };
 }
 
 export async function createFinancialAnalysis(req: Request, res: Response) {
   try {
+    if (!req.user || !hasRole(req.user, managementRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to create financial analyses.",
+      });
+      return;
+    }
+
     const parsed = createFinancialAnalysisSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -108,31 +216,52 @@ export async function createFinancialAnalysis(req: Request, res: Response) {
     const analysis = await FinancialAnalysis.create(data);
 
     const populated = await FinancialAnalysis.findById(analysis._id)
-      .populate(population);
+      .populate(getPopulation(req.user));
+
+    if (!populated) {
+      res.status(404).json({
+        success: false,
+        message: "Financial analysis not found.",
+      });
+      return;
+    }
 
     res.status(201).json({
       success: true,
       message: "Financial analysis created successfully.",
-      data: buildResults(populated),
+      data: buildResults(populated, req.user),
     });
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error instanceof Error ? error.message : "Unable to create financial analysis.",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to create financial analysis.",
     });
   }
 }
 
-export async function getFinancialAnalyses(_req: Request, res: Response) {
+export async function getFinancialAnalyses(req: Request, res: Response) {
   try {
-    const analyses = await FinancialAnalysis.find()
-      .populate(population)
+    if (!req.user || !canRead(req.user)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view financial analyses.",
+      });
+      return;
+    }
+
+    const scope = await getAnalysisScope(req.user);
+
+    const analyses = await FinancialAnalysis.find(scope)
+      .populate(getPopulation(req.user))
       .sort({ createdAt: -1 });
 
     res.json({
       success: true,
       count: analyses.length,
-      data: analyses.map(buildResults),
+      data: analyses.map((analysis) => buildResults(analysis, req.user!)),
     });
   } catch {
     res.status(500).json({
@@ -142,24 +271,45 @@ export async function getFinancialAnalyses(_req: Request, res: Response) {
   }
 }
 
-export async function getFinancialAnalysisById(req: Request, res: Response) {
+export async function getFinancialAnalysisById(
+  req: Request,
+  res: Response
+) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      res.status(400).json({ success: false, message: "Invalid analysis ID." });
+    if (!req.user || !canRead(req.user)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to view financial analyses.",
+      });
       return;
     }
 
-    const analysis = await FinancialAnalysis.findById(req.params.id)
-      .populate(population);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const scope = await getAnalysisScope(req.user);
+
+    const analysis = await FinancialAnalysis.findOne({
+      _id: req.params.id,
+      ...scope,
+    }).populate(getPopulation(req.user));
 
     if (!analysis) {
-      res.status(404).json({ success: false, message: "Financial analysis not found." });
+      res.status(404).json({
+        success: false,
+        message: "Financial analysis not found.",
+      });
       return;
     }
 
     res.json({
       success: true,
-      data: buildResults(analysis),
+      data: buildResults(analysis, req.user),
     });
   } catch {
     res.status(500).json({
@@ -171,8 +321,19 @@ export async function getFinancialAnalysisById(req: Request, res: Response) {
 
 export async function updateFinancialAnalysis(req: Request, res: Response) {
   try {
+    if (!req.user || !hasRole(req.user, managementRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to update financial analyses.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
-      res.status(400).json({ success: false, message: "Invalid analysis ID." });
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
       return;
     }
 
@@ -190,7 +351,10 @@ export async function updateFinancialAnalysis(req: Request, res: Response) {
     const existing = await FinancialAnalysis.findById(req.params.id);
 
     if (!existing) {
-      res.status(404).json({ success: false, message: "Financial analysis not found." });
+      res.status(404).json({
+        success: false,
+        message: "Financial analysis not found.",
+      });
       return;
     }
 
@@ -224,32 +388,57 @@ export async function updateFinancialAnalysis(req: Request, res: Response) {
     );
 
     const updated = await FinancialAnalysis.findById(req.params.id)
-      .populate(population);
+      .populate(getPopulation(req.user));
+
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        message: "Financial analysis not found.",
+      });
+      return;
+    }
 
     res.json({
       success: true,
       message: "Financial analysis updated successfully.",
-      data: buildResults(updated),
+      data: buildResults(updated, req.user),
     });
   } catch (error) {
     res.status(400).json({
       success: false,
-      message: error instanceof Error ? error.message : "Unable to update financial analysis.",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to update financial analysis.",
     });
   }
 }
 
 export async function deleteFinancialAnalysis(req: Request, res: Response) {
   try {
+    if (!req.user || !hasRole(req.user, deleteRoles)) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to delete financial analyses.",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(req.params.id)) {
-      res.status(400).json({ success: false, message: "Invalid analysis ID." });
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
       return;
     }
 
     const analysis = await FinancialAnalysis.findByIdAndDelete(req.params.id);
 
     if (!analysis) {
-      res.status(404).json({ success: false, message: "Financial analysis not found." });
+      res.status(404).json({
+        success: false,
+        message: "Financial analysis not found.",
+      });
       return;
     }
 

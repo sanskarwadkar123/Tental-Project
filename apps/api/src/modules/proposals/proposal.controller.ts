@@ -1,4 +1,5 @@
-import { Request, Response, NextFunction } from "express";
+
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import Proposal from "./proposal.model";
@@ -12,6 +13,60 @@ import {
   updateProposalSchema,
 } from "./proposal.validation";
 
+type AuthUser = NonNullable<Request["user"]>;
+
+type ProposalFilter = mongoose.FilterQuery<
+  mongoose.InferSchemaType<typeof Proposal.schema>
+>;
+
+// ============================================
+// ROLE-BASED PROPOSAL ACCESS
+// ============================================
+
+async function getProposalScope(
+  user: AuthUser
+): Promise<ProposalFilter> {
+  switch (user.role) {
+    case "Super Admin":
+    case "Admin":
+    case "Manager":
+    case "Analyst":
+      return {};
+
+    case "Consultant": {
+      const engagementIds = await Engagement.distinct("_id", {
+        assignedConsultant: user.id,
+      });
+
+      return {
+        engagement: { $in: engagementIds },
+      };
+    }
+
+    case "Tenant": {
+      const tenantObjectId = new mongoose.Types.ObjectId(user.id);
+
+      const clientIds = await Client.distinct("_id", {
+        tenantUser: tenantObjectId,
+      });
+
+      return {
+        client: { $in: clientIds },
+      };
+    }
+
+    default:
+      // Fail closed for unknown roles.
+      return {
+        _id: { $exists: false },
+      };
+  }
+}
+
+// ============================================
+// RELATIONSHIP VALIDATION
+// ============================================
+
 async function validateRelationships(
   clientId: string,
   engagementId: string,
@@ -20,16 +75,20 @@ async function validateRelationships(
 ): Promise<string | null> {
   const ids = [clientId, engagementId, requirementId, propertyId];
 
-  if (!ids.every(id => mongoose.isValidObjectId(id))) {
+  if (!ids.every((id) => mongoose.isValidObjectId(id))) {
     return "One or more selected record IDs are invalid.";
   }
 
-  const [client, engagement, requirement, property] = await Promise.all([
-    Client.exists({ _id: clientId }),
-    Engagement.findOne({ _id: engagementId, client: clientId }),
-    Requirement.findById(requirementId).select("client engagement"),
-    Property.exists({ _id: propertyId }),
-  ]);
+  const [client, engagement, requirement, property] =
+    await Promise.all([
+      Client.exists({ _id: clientId }),
+      Engagement.findOne({
+        _id: engagementId,
+        client: clientId,
+      }),
+      Requirement.findById(requirementId).select("client engagement"),
+      Property.exists({ _id: propertyId }),
+    ]);
 
   if (!client) return "The selected client was not found.";
 
@@ -53,6 +112,10 @@ async function validateRelationships(
   return null;
 }
 
+// ============================================
+// POPULATION
+// ============================================
+
 const proposalPopulation = [
   { path: "client", select: "name company email phone" },
   { path: "engagement", select: "title engagementType status" },
@@ -62,6 +125,10 @@ const proposalPopulation = [
     select: "propertyName propertyType address locality city carpetArea monthlyRent status",
   },
 ];
+
+// ============================================
+// CREATE PROPOSAL
+// ============================================
 
 export async function createProposal(
   req: Request,
@@ -108,15 +175,28 @@ export async function createProposal(
   }
 }
 
+// ============================================
+// GET ALL PROPOSALS
+// ============================================
+
 export async function getProposals(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const proposals = await Proposal.find()
+    const scope = await getProposalScope(req.user!);
+
+    const query = Proposal.find(scope)
       .populate(proposalPopulation)
       .sort({ createdAt: -1 });
+
+    // Hide internal notes from Tenants.
+    if (req.user!.role === "Tenant") {
+      query.select("-notes");
+    }
+
+    const proposals = await query;
 
     res.status(200).json({
       success: true,
@@ -127,6 +207,10 @@ export async function getProposals(
     next(error);
   }
 }
+
+// ============================================
+// GET PROPOSAL BY ID
+// ============================================
 
 export async function getProposalById(
   req: Request,
@@ -142,8 +226,19 @@ export async function getProposalById(
       return;
     }
 
-    const proposal = await Proposal.findById(req.params.id)
-      .populate(proposalPopulation);
+    const scope = await getProposalScope(req.user!);
+
+    const query = Proposal.findOne({
+      _id: req.params.id,
+      ...scope,
+    }).populate(proposalPopulation);
+
+    // Hide internal notes from Tenants.
+    if (req.user!.role === "Tenant") {
+      query.select("-notes");
+    }
+
+    const proposal = await query;
 
     if (!proposal) {
       res.status(404).json({
@@ -161,6 +256,10 @@ export async function getProposalById(
     next(error);
   }
 }
+
+// ============================================
+// UPDATE PROPOSAL
+// ============================================
 
 export async function updateProposal(
   req: Request,
@@ -187,7 +286,12 @@ export async function updateProposal(
       return;
     }
 
-    const existing = await Proposal.findById(req.params.id);
+    const scope = await getProposalScope(req.user!);
+
+    const existing = await Proposal.findOne({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!existing) {
       res.status(404).json({
@@ -242,11 +346,25 @@ export async function updateProposal(
       return;
     }
 
-    const proposal = await Proposal.findByIdAndUpdate(
-      req.params.id,
+    const proposal = await Proposal.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        ...scope,
+      },
       parsed.data,
-      { new: true, runValidators: true }
+      {
+        new: true,
+        runValidators: true,
+      }
     ).populate(proposalPopulation);
+
+    if (!proposal) {
+      res.status(404).json({
+        success: false,
+        message: "Proposal not found.",
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,
@@ -257,6 +375,10 @@ export async function updateProposal(
     next(error);
   }
 }
+
+// ============================================
+// DELETE PROPOSAL
+// ============================================
 
 export async function deleteProposal(
   req: Request,
@@ -272,7 +394,12 @@ export async function deleteProposal(
       return;
     }
 
-    const proposal = await Proposal.findByIdAndDelete(req.params.id);
+    const scope = await getProposalScope(req.user!);
+
+    const proposal = await Proposal.findOneAndDelete({
+      _id: req.params.id,
+      ...scope,
+    });
 
     if (!proposal) {
       res.status(404).json({

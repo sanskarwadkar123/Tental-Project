@@ -1,13 +1,17 @@
 import { z } from "zod";
 
+const objectIdSchema = z.string().regex(
+  /^[a-fA-F0-9]{24}$/,
+  "Invalid ID"
+);
+
 const engagementFields = {
   title: z.string()
     .trim()
     .min(2, "Title must contain at least 2 characters")
     .max(150),
 
-  client: z.string()
-    .regex(/^[a-fA-F0-9]{24}$/, "Invalid client ID"),
+  client: objectIdSchema,
 
   engagementType: z.enum([
     "Office Leasing",
@@ -16,10 +20,7 @@ const engagementFields = {
     "Sublease",
   ]),
 
-  assignedConsultant: z.string()
-    .trim()
-    .max(100)
-    .optional(),
+  assignedConsultant: objectIdSchema.nullable().optional(),
 
   startDate: z.coerce.date({
     error: "A valid start date is required",
