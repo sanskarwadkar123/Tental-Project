@@ -1,8 +1,12 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -71,6 +75,9 @@ function mapClient(client: ApiClient): Client {
 }
 
 export default function CRMPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -106,7 +113,7 @@ export default function CRMPage() {
         throw new Error("API URL is not configured.");
       }
 
-      const response = await fetch(`${API_URL}/clients`);
+      const response = await apiFetch(`${API_URL}/clients`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -206,7 +213,7 @@ export default function CRMPage() {
 
       const isEditing = Boolean(editingClient);
 
-      const response = await fetch(
+      const response = await apiFetch(
         isEditing
           ? `${API_URL}/clients/${editingClient!.id}`
           : `${API_URL}/clients`,
@@ -263,7 +270,7 @@ export default function CRMPage() {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/clients/${selectedClient.id}`,
         { method: "DELETE" }
       );
@@ -324,15 +331,15 @@ export default function CRMPage() {
             <Eye size={16} />
           </Button>
 
-          <Button
+          {canManage && <Button
             variant="ghost"
             title="Edit client"
             onClick={() => openEditModal(client)}
           >
             <Pencil size={16} />
-          </Button>
+          </Button>}
 
-          <Button
+          {canDelete && <Button
             variant="ghost"
             title="Delete client"
             onClick={() => {
@@ -342,7 +349,7 @@ export default function CRMPage() {
             }}
           >
             <Trash2 size={16} />
-          </Button>
+          </Button>}
         </div>
       ),
     },
@@ -358,7 +365,7 @@ export default function CRMPage() {
             <p>Manage tenant relationships and client information.</p>
           </div>
 
-          <Button onClick={openAddModal}>+ Add Client</Button>
+          {canManage && <Button onClick={openAddModal}>+ Add Client</Button>}
         </div>
 
         {error && (
@@ -660,14 +667,14 @@ export default function CRMPage() {
               )}
 
               <div className="crm-modal-actions">
-                <Button
+                {canManage && <Button
                   variant="outline"
                   onClick={() => openEditModal(selectedClient)}
                 >
                   <Pencil size={15} /> Edit Client
-                </Button>
+                </Button>}
 
-                <Button
+                {canDelete && <Button
                   variant="danger"
                   onClick={() => {
                     setDetailsOpen(false);
@@ -675,7 +682,7 @@ export default function CRMPage() {
                   }}
                 >
                   <Trash2 size={15} /> Delete
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

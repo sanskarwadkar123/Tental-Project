@@ -5,9 +5,25 @@ import path from "node:path";
 
 import DocumentModel from "./document.model";
 import {
+  canAccessDocument,
+  canAccessRelatedRecord,
+  documentScope,
+} from "./document.access";
+import {
   createDocumentSchema,
   updateDocumentSchema,
 } from "./document.validation";
+
+function publicDocument<T extends { toObject?: () => Record<string, unknown> }>(
+  document: T
+): Record<string, unknown> {
+  const result: Record<string, unknown> =
+    typeof document.toObject === "function"
+      ? document.toObject()
+      : { ...document };
+  delete result.storagePath;
+  return result;
+}
 
 // UPLOAD DOCUMENT
 export async function uploadDocument(
@@ -37,6 +53,34 @@ export async function uploadDocument(
       return;
     }
 
+    if (validation.data.relatedTo && validation.data.relatedId) {
+      const allowed = await canAccessRelatedRecord(
+        req,
+        validation.data.relatedTo,
+        validation.data.relatedId,
+        "write"
+      );
+      if (!allowed) {
+        await fs.unlink(req.file.path).catch(() => undefined);
+        res.status(404).json({
+          success: false,
+          message: "Related record not found.",
+        });
+        return;
+      }
+    } else if (
+      req.user?.role !== "Super Admin" &&
+      req.user?.role !== "Admin" &&
+      req.user?.role !== "Manager"
+    ) {
+      await fs.unlink(req.file.path).catch(() => undefined);
+      res.status(400).json({
+        success: false,
+        message: "A permitted related record is required.",
+      });
+      return;
+    }
+
     const document = await DocumentModel.create({
       ...validation.data,
       originalName: path.basename(req.file.originalname),
@@ -49,7 +93,7 @@ export async function uploadDocument(
     res.status(201).json({
       success: true,
       message: "Document uploaded successfully.",
-      data: document,
+      data: publicDocument(document),
     });
   } catch (error) {
     if (req.file?.path) {
@@ -71,14 +115,22 @@ export async function getDocuments(
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
     const skip = (page - 1) * limit;
 
-    const filter: Record<string, unknown> = {};
+    const scope = await documentScope(req);
+    if (scope === null) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+    const filters: Record<string, unknown>[] = [scope as Record<string, unknown>];
 
     if (typeof req.query.category === "string") {
-      filter.category = req.query.category;
+      filters.push({ category: req.query.category });
     }
 
     if (typeof req.query.relatedTo === "string") {
-      filter.relatedTo = req.query.relatedTo;
+      filters.push({ relatedTo: req.query.relatedTo });
     }
 
     if (typeof req.query.relatedId === "string") {
@@ -90,19 +142,23 @@ export async function getDocuments(
         return;
       }
 
-      filter.relatedId = req.query.relatedId;
+      filters.push({ relatedId: req.query.relatedId });
     }
 
     if (typeof req.query.search === "string" && req.query.search.trim()) {
       const search = req.query.search.trim().slice(0, 100);
       const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-      filter.$or = [
-        { title: { $regex: escapedSearch, $options: "i" } },
-        { originalName: { $regex: escapedSearch, $options: "i" } },
-        { description: { $regex: escapedSearch, $options: "i" } },
-      ];
+      filters.push({
+        $or: [
+          { title: { $regex: escapedSearch, $options: "i" } },
+          { originalName: { $regex: escapedSearch, $options: "i" } },
+          { description: { $regex: escapedSearch, $options: "i" } },
+        ],
+      });
     }
+
+    const filter = { $and: filters };
 
     const [documents, total] = await Promise.all([
       DocumentModel.find(filter)
@@ -119,7 +175,7 @@ export async function getDocuments(
       total,
       page,
       totalPages: Math.ceil(total / limit),
-      data: documents,
+      data: documents.map(publicDocument),
     });
   } catch (error) {
     next(error);
@@ -143,7 +199,10 @@ export async function getDocumentById(
       return;
     }
 
-    const document = await DocumentModel.findById(id);
+    const scope = await documentScope(req);
+    const document = scope
+      ? await DocumentModel.findOne({ _id: id, ...scope })
+      : null;
 
     if (!document) {
       res.status(404).json({
@@ -155,7 +214,7 @@ export async function getDocumentById(
 
     res.status(200).json({
       success: true,
-      data: document,
+      data: publicDocument(document),
     });
   } catch (error) {
     next(error);
@@ -179,7 +238,10 @@ export async function downloadDocument(
       return;
     }
 
-    const document = await DocumentModel.findById(id).select("+storagePath");
+    const scope = await documentScope(req);
+    const document = scope
+      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath")
+      : null;
 
     if (!document) {
       res.status(404).json({
@@ -241,14 +303,10 @@ export async function updateDocument(
       return;
     }
 
-    const document = await DocumentModel.findByIdAndUpdate(
-      id,
-      validation.data,
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
+    const scope = await documentScope(req);
+    const document = scope
+      ? await DocumentModel.findOne({ _id: id, ...scope })
+      : null;
 
     if (!document) {
       res.status(404).json({
@@ -258,10 +316,21 @@ export async function updateDocument(
       return;
     }
 
+    if (!(await canAccessDocument(req, document, "write"))) {
+      res.status(404).json({
+        success: false,
+        message: "Document not found.",
+      });
+      return;
+    }
+
+    Object.assign(document, validation.data);
+    await document.save();
+
     res.status(200).json({
       success: true,
       message: "Document updated successfully.",
-      data: document,
+      data: publicDocument(document),
     });
   } catch (error) {
     next(error);
@@ -285,9 +354,20 @@ export async function deleteDocument(
       return;
     }
 
-    const document = await DocumentModel.findById(id).select("+storagePath");
+    const scope = await documentScope(req);
+    const document = scope
+      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath")
+      : null;
 
     if (!document) {
+      res.status(404).json({
+        success: false,
+        message: "Document not found.",
+      });
+      return;
+    }
+
+    if (!(await canAccessDocument(req, document, "delete"))) {
       res.status(404).json({
         success: false,
         message: "Document not found.",

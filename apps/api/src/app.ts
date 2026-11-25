@@ -8,6 +8,7 @@ import { env } from "./config/env";
 import healthRoutes from "./modules/health/health.routes";
 import authRoutes from "./modules/users/auth.routes";
 import invitationRoutes from "./modules/users/invitation.routes";
+import userRoutes from "./modules/users/user.routes";
 import { requireAuth } from "./modules/users/auth.middleware";
 
 import clientRoutes from "./modules/clients/client.routes";
@@ -73,6 +74,7 @@ app.use("/api/v1/financial-analysis", financialAnalysisRoutes);
 app.use("/api/v1/negotiations", negotiationRoutes);
 app.use("/api/v1/leases", leaseRoutes);
 app.use("/api/v1/documents", documentRoutes);
+app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/tasks", taskRoutes);
 app.use("/api/v1/activities", activityRoutes);
 app.use("/api/v1/reports", reportRoutes);

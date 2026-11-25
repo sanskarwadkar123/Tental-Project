@@ -1,5 +1,7 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
 import {
   Activity,
@@ -205,7 +207,7 @@ export default function ReportsPage() {
         throw new Error("API URL is not configured.");
       }
 
-      const response = await fetch(`${API_URL}/reports/overview`);
+      const response = await apiFetch(`${API_URL}/reports/overview`);
       const result: ApiResponse = await response.json();
 
       if (!response.ok || !result.success) {

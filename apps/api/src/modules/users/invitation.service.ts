@@ -4,7 +4,7 @@ import jwt, { type SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env";
 import Client from "../clients/client.model";
-import User from "./user.model";
+import User, { type UserRole } from "./user.model";
 import Invitation from "./invitation.model";
 
 // ============================================
@@ -12,37 +12,38 @@ import Invitation from "./invitation.model";
 // ============================================
 
 interface CreateInvitationInput {
-  clientId: string;
+  email: string;
+  role: UserRole;
+  clientId?: string;
   invitedBy: string;
 }
 
 export async function createInvitation(input: CreateInvitationInput) {
-  const client = await Client.findById(input.clientId);
+  const client = input.role === "Tenant" && input.clientId
+    ? await Client.findById(input.clientId)
+    : null;
 
-  if (!client) {
-    throw new Error("Client not found.");
+  if (input.role === "Tenant" && !client) throw new Error("Client not found.");
+  if (input.role !== "Tenant" && input.clientId) throw new Error("Only Tenant invitations can be linked to a client.");
+  if (client && client.email.toLowerCase() !== input.email.toLowerCase()) {
+    throw new Error("Tenant invitation email must match the selected client's email.");
   }
+  if (client?.tenantUser) throw new Error("This client already has a linked tenant account.");
 
-  if (client.tenantUser) {
-    throw new Error("This client already has a linked tenant account.");
-  }
-
-  const existingUser = await User.findOne({
-    email: client.email,
-  });
+  const existingUser = await User.findOne({ email: input.email });
 
   if (existingUser) {
-    throw new Error("An account with this client email already exists.");
+    throw new Error("An account with this email already exists.");
   }
 
   const activeInvitation = await Invitation.findOne({
-    client: client._id,
+    email: input.email,
     acceptedAt: null,
     expiresAt: { $gt: new Date() },
   });
 
   if (activeInvitation) {
-    throw new Error("An active invitation already exists for this client.");
+    throw new Error("An active invitation already exists for this email.");
   }
 
   // Generate a cryptographically secure invitation token.
@@ -57,8 +58,9 @@ export async function createInvitation(input: CreateInvitationInput) {
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   const invitation = await Invitation.create({
-    email: client.email,
-    client: client._id,
+    email: input.email,
+    role: input.role,
+    ...(client ? { client: client._id } : {}),
     invitedBy: input.invitedBy,
     tokenHash,
     expiresAt,
@@ -68,7 +70,8 @@ export async function createInvitation(input: CreateInvitationInput) {
     invitation: {
       id: invitation.id,
       email: invitation.email,
-      client: invitation.client,
+      role: invitation.role,
+      ...(invitation.client ? { client: invitation.client } : {}),
       expiresAt: invitation.expiresAt,
     },
     token: rawToken,
@@ -83,6 +86,22 @@ interface AcceptInvitationInput {
   token: string;
   name: string;
   password: string;
+}
+
+export async function getInvitationDetails(token: string) {
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const invitation = await Invitation.findOne({
+    tokenHash,
+    acceptedAt: null,
+    expiresAt: { $gt: new Date() },
+  }).select("email role expiresAt");
+
+  if (!invitation) return null;
+  return {
+    email: invitation.email,
+    role: invitation.role ?? "Tenant",
+    expiresAt: invitation.expiresAt,
+  };
 }
 
 export async function acceptInvitation(input: AcceptInvitationInput) {
@@ -118,14 +137,15 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
     };
   }
 
-  // Verify that the associated client still exists and is unlinked.
-  const client = await Client.findById(invitation.client);
-
-  if (!client || client.tenantUser) {
-    return {
-      success: false as const,
-      message: "This client cannot be linked to a tenant account.",
-    };
+  const role = invitation.role ?? "Tenant";
+  if (role === "Tenant") {
+    const client = invitation.client ? await Client.findById(invitation.client) : null;
+    if (!client || client.tenantUser) {
+      return {
+        success: false as const,
+        message: "This client cannot be linked to a tenant account.",
+      };
+    }
   }
 
   // Atomically claim the invitation to prevent reuse.
@@ -161,33 +181,35 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
       name: input.name,
       email: invitation.email,
       passwordHash,
-      role: "Tenant",
+      role,
       status: "Active",
     });
 
     createdUserId = user.id;
 
     // Link the newly created user to the client.
-    const linkedClient = await Client.findOneAndUpdate(
-      {
-        _id: invitation.client,
-        tenantUser: { $in: [null] },
-      },
-      {
-        $set: { tenantUser: user._id },
-      },
-      {
-        new: true,
-      }
-    );
+    if (role === "Tenant") {
+      const linkedClient = await Client.findOneAndUpdate(
+        {
+          _id: invitation.client,
+          tenantUser: { $in: [null] },
+        },
+        {
+          $set: { tenantUser: user._id },
+        },
+        {
+          new: true,
+        }
+      );
 
-    if (!linkedClient) {
-      throw new Error("Client could not be linked to the tenant account.");
+      if (!linkedClient) {
+        throw new Error("Client could not be linked to the tenant account.");
+      }
     }
 
     // Generate JWT access token.
     const accessToken = jwt.sign(
-      { sub: user.id },
+      { sub: user.id, ver: user.tokenVersion },
       env.jwtSecret,
       {
         expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],

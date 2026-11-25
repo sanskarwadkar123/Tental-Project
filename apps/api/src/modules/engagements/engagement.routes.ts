@@ -6,6 +6,7 @@ import {
   getEngagementById,
   updateEngagement,
   deleteEngagement,
+  getActiveConsultants,
 } from "./engagement.controller";
 
 import { requireRoles } from "../users/auth.middleware";
@@ -24,6 +25,7 @@ const engagementAdministrators = [
 ] as const;
 
 // Read permissions are filtered inside the controller.
+router.get("/consultants", requireRoles(...engagementManagers), getActiveConsultants);
 router.get("/", getEngagements);
 router.get("/:id", getEngagementById);
 

@@ -1,10 +1,14 @@
 
 "use client";
 
+import { apiFetch } from "@/lib/api";
+
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -27,6 +31,8 @@ interface RelatedRecord {
   locality?: string;
   monthlyRent?: number;
 }
+
+interface ConsultantRecord { _id: string; name: string }
 
 interface SiteVisit {
   _id: string;
@@ -85,11 +91,15 @@ function statusVariant(status: VisitStatus) {
 }
 
 export default function SiteVisitsPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [visits, setVisits] = useState<SiteVisit[]>([]);
   const [clients, setClients] = useState<RelatedRecord[]>([]);
   const [engagements, setEngagements] = useState<RelatedRecord[]>([]);
   const [requirements, setRequirements] = useState<RelatedRecord[]>([]);
   const [properties, setProperties] = useState<RelatedRecord[]>([]);
+  const [consultants, setConsultants] = useState<ConsultantRecord[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -118,7 +128,7 @@ export default function SiteVisitsPage() {
   const [internalNotes, setInternalNotes] = useState("");
 
   async function requestData(endpoint: string) {
-    const response = await fetch(`${API_URL}/${endpoint}`);
+    const response = await apiFetch(`${API_URL}/${endpoint}`);
     const result = await response.json();
 
     if (!response.ok || !result.success) {
@@ -134,13 +144,14 @@ export default function SiteVisitsPage() {
 
       if (!API_URL) throw new Error("API URL is not configured.");
 
-      const [visitData, clientData, engagementData, requirementData, propertyData] =
+      const [visitData, clientData, engagementData, requirementData, propertyData, consultantData] =
         await Promise.all([
           requestData("site-visits"),
           requestData("clients"),
           requestData("engagements"),
           requestData("requirements"),
           requestData("properties"),
+          canManage ? requestData("engagements/consultants") : Promise.resolve([]),
         ]);
 
       setVisits(visitData.map(mapVisit));
@@ -148,6 +159,7 @@ export default function SiteVisitsPage() {
       setEngagements(engagementData);
       setRequirements(requirementData);
       setProperties(propertyData);
+      setConsultants(consultantData);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load site visits.");
     } finally {
@@ -253,7 +265,7 @@ export default function SiteVisitsPage() {
         ...(internalNotes ? { internalNotes } : {}),
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         editing
           ? `${API_URL}/site-visits/${editing._id}`
           : `${API_URL}/site-visits`,
@@ -292,7 +304,7 @@ export default function SiteVisitsPage() {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/site-visits/${selected._id}`,
         { method: "DELETE" }
       );
@@ -376,15 +388,15 @@ export default function SiteVisitsPage() {
             <Eye size={16} />
           </Button>
 
-          <Button
+          {canManage && <Button
             variant="ghost"
             title="Edit site visit"
             onClick={() => openEditForm(item)}
           >
             <Pencil size={16} />
-          </Button>
+          </Button>}
 
-          <Button
+          {canDelete && <Button
             variant="ghost"
             title="Delete site visit"
             onClick={() => {
@@ -394,7 +406,7 @@ export default function SiteVisitsPage() {
             }}
           >
             <Trash2 size={16} />
-          </Button>
+          </Button>}
         </div>
       ),
     },
@@ -409,7 +421,7 @@ export default function SiteVisitsPage() {
             <h1>Site Visits</h1>
             <p>Schedule property inspections and manage client visits.</p>
           </div>
-          <Button onClick={openAddForm}>+ Schedule Visit</Button>
+          {canManage && <Button onClick={openAddForm}>+ Schedule Visit</Button>}
         </div>
 
         {error && (
@@ -579,11 +591,14 @@ export default function SiteVisitsPage() {
                 />
               </div>
 
-              <Input
+              <Select
                 label="Assigned Consultant"
-                placeholder="Consultant name"
                 value={assignedConsultant}
                 onChange={event => setAssignedConsultant(event.target.value)}
+                options={[
+                  { label: "Select consultant", value: "" },
+                  ...consultants.map(person => ({ label: person.name, value: person.name })),
+                ]}
                 required
               />
 
@@ -740,14 +755,14 @@ export default function SiteVisitsPage() {
               </div>
 
               <div className="crm-modal-actions">
-                <Button
+                {canManage && <Button
                   variant="outline"
                   onClick={() => openEditForm(selected)}
                 >
                   <Pencil size={15} /> Edit Visit
-                </Button>
+                </Button>}
 
-                <Button
+                {canDelete && <Button
                   variant="danger"
                   onClick={() => {
                     setDetailsOpen(false);
@@ -755,7 +770,7 @@ export default function SiteVisitsPage() {
                   }}
                 >
                   <Trash2 size={15} /> Delete
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

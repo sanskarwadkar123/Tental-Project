@@ -1,6 +1,8 @@
 
 "use client";
 
+import { apiFetch } from "@/lib/api";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
@@ -17,6 +19,7 @@ import {
 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -110,6 +113,9 @@ function statusVariant(status: MatchStatus) {
 }
 
 export default function MatchingPage() {
+  const { user } = useAuth();
+  const canGenerateMatches = ["Super Admin", "Admin", "Manager", "Consultant"].includes(user?.role || "");
+  const canUpdateMatchStatus = ["Super Admin", "Admin", "Manager", "Consultant", "Tenant"].includes(user?.role || "");
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [selectedRequirementId, setSelectedRequirementId] = useState("");
   const [matches, setMatches] = useState<Match[]>([]);
@@ -137,7 +143,7 @@ export default function MatchingPage() {
         throw new Error("API URL is not configured.");
       }
 
-      const response = await fetch(`${API_URL}/requirements`);
+      const response = await apiFetch(`${API_URL}/requirements`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -175,7 +181,7 @@ export default function MatchingPage() {
     try {
       setError("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/matching/requirements/${selectedRequirementId}`
       );
 
@@ -209,7 +215,7 @@ export default function MatchingPage() {
       setError("");
       setSuccess("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/matching/requirements/${selectedRequirementId}/generate`,
         { method: "POST" }
       );
@@ -241,7 +247,7 @@ export default function MatchingPage() {
       setError("");
       setSuccess("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/matching/${matchId}/status`,
         {
           method: "PATCH",
@@ -387,14 +393,14 @@ export default function MatchingPage() {
               />
             </div>
 
-            <Button
+            {canGenerateMatches && <Button
               onClick={generateMatches}
               loading={generating}
               disabled={!selectedRequirementId || loading}
             >
               <Target size={17} />
               Generate Matches
-            </Button>
+            </Button>}
           </div>
 
           {selectedRequirement && (
@@ -514,13 +520,13 @@ export default function MatchingPage() {
                 Generate matches for this requirement to discover suitable
                 properties.
               </p>
-              <Button
+              {canGenerateMatches && <Button
                 onClick={generateMatches}
                 loading={generating}
                 disabled={generating}
               >
                 Generate Matches
-              </Button>
+              </Button>}
             </div>
           ) : (
             <div className="matching-list">
@@ -594,7 +600,7 @@ export default function MatchingPage() {
                         View Details
                       </Button>
 
-                      <Select
+                      {canUpdateMatchStatus && <Select
                         value={match.status}
                         onChange={(event) =>
                           void updateStatus(
@@ -604,7 +610,7 @@ export default function MatchingPage() {
                         }
                         options={statusOptions}
                         aria-label={`Update status for ${property.propertyName}`}
-                      />
+                      />}
                     </div>
                   </div>
                 );
@@ -693,7 +699,7 @@ export default function MatchingPage() {
                   </div>
                 )}
 
-                <div className="matching-details-footer">
+                {canUpdateMatchStatus && <div className="matching-details-footer">
                   <Select
                     label="Manage match status"
                     value={selectedMatch.status}
@@ -705,7 +711,7 @@ export default function MatchingPage() {
                     }
                     options={statusOptions}
                   />
-                </div>
+                </div>}
               </div>
             )}
         </Modal>
@@ -713,4 +719,3 @@ export default function MatchingPage() {
     </WorkspaceShell>
   );
 }
-    

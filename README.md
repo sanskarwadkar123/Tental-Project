@@ -24,4 +24,4 @@ Internal workspace for a commercial real estate tenant-representation business.
 MongoDB is optional for the initial health-check endpoint. The API reports database status separately.
 
 ## Current milestone
-Foundation + initial internal dashboard shell. The displayed dashboard figures are illustrative demo data, not live business records.
+Internal commercial real estate tenant-representation workspace with authenticated client, engagement, property, site visit, task, proposal, negotiation, lease, reporting, and account invitation workflows. The overview dashboard reads role-scoped business data from the API. Some deeper modules and account email delivery remain under active development; see the project issues/roadmap for coverage.

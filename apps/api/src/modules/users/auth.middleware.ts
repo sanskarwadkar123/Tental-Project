@@ -78,13 +78,22 @@ export async function requireAuth(
 
   try {
     const user = await User.findById(decoded.sub).select(
-      "_id role status"
+      "_id role status +tokenVersion"
     );
 
     if (!user || user.status !== "Active") {
       res.status(401).json({
         success: false,
         message: "User account is unavailable.",
+      });
+      return;
+    }
+
+    const tokenVersion = typeof decoded.ver === "number" ? decoded.ver : 0;
+    if (tokenVersion !== user.tokenVersion) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication session has expired. Please sign in again.",
       });
       return;
     }

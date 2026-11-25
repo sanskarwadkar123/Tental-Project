@@ -1,5 +1,7 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
@@ -42,7 +44,7 @@ export default function LeaseMonitoring() {
       setLoading(true);
       setError("");
 
-      const response = await fetch(`${API}/leases/monitoring`);
+      const response = await apiFetch(`${API}/leases/monitoring`);
       const result = await response.json();
 
       if (!response.ok || result.success === false) {

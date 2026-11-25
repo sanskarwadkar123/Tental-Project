@@ -4,7 +4,28 @@ import mongoose from "mongoose";
 import Match from "./match.model";
 import Requirement from "../requirements/requirement.model";
 import Property from "../properties/property.model";
+import Client from "../clients/client.model";
+import Engagement from "../engagements/engagement.model";
 import { calculateMatchScore } from "./matching.service";
+
+async function getRequirementScope(req: Request): Promise<Record<string, unknown> | null> {
+  if (!req.user) return null;
+
+  if (["Super Admin", "Admin", "Manager", "Analyst"].includes(req.user.role)) {
+    return {};
+  }
+  if (req.user.role === "Consultant") {
+    const engagementIds = await Engagement.distinct("_id", {
+      assignedConsultant: req.user.id,
+    });
+    return { engagement: { $in: engagementIds } };
+  }
+  if (req.user.role === "Tenant") {
+    const clientIds = await Client.distinct("_id", { tenantUser: req.user.id });
+    return { client: { $in: clientIds } };
+  }
+  return { _id: { $in: [] } };
+}
 
 export async function generateMatches(
   req: Request,
@@ -22,7 +43,10 @@ export async function generateMatches(
       return;
     }
 
-    const requirement = await Requirement.findById(requirementId);
+    const scope = await getRequirementScope(req);
+    const requirement = scope
+      ? await Requirement.findOne({ _id: requirementId, ...scope })
+      : null;
 
     if (!requirement) {
       res.status(404).json({
@@ -121,6 +145,15 @@ export async function getRequirementMatches(
       return;
     }
 
+    const scope = await getRequirementScope(req);
+    const requirement = scope
+      ? await Requirement.exists({ _id: requirementId, ...scope })
+      : null;
+    if (!requirement) {
+      res.status(404).json({ success: false, message: "Requirement not found." });
+      return;
+    }
+
     const matches = await Match.find({
       requirement: requirementId,
     })
@@ -174,8 +207,18 @@ export async function updateMatchStatus(
       return;
     }
 
-    const match = await Match.findByIdAndUpdate(
-      id,
+    const scope = await getRequirementScope(req);
+    const existing = await Match.findById(id).select("requirement");
+    const permittedRequirement = existing && scope
+      ? await Requirement.exists({ _id: existing.requirement, ...scope })
+      : null;
+    if (!existing || !permittedRequirement) {
+      res.status(404).json({ success: false, message: "Match not found." });
+      return;
+    }
+
+    const match = await Match.findOneAndUpdate(
+      { _id: id },
       { status },
       { new: true, runValidators: true }
     );
@@ -211,6 +254,11 @@ export async function deleteMatch(
         success: false,
         message: "Invalid match ID.",
       });
+      return;
+    }
+
+    if (!req.user || !["Super Admin", "Admin", "Manager"].includes(req.user.role)) {
+      res.status(403).json({ success: false, message: "You do not have permission to delete matches." });
       return;
     }
 

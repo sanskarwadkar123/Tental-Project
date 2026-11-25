@@ -74,8 +74,28 @@ async function validateConsultant(
 // VALIDATE CLIENT
 // ============================================
 
-async function validateClient(clientId: string) {
-  return Client.exists({ _id: clientId });
+async function validateClient(clientId: string, scope: Record<string, unknown> = {}) {
+  return Client.exists({ _id: clientId, ...scope });
+}
+
+export async function getActiveConsultants(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const consultants = await User.find({ role: "Consultant", status: "Active" })
+      .select("_id name")
+      .sort({ name: 1 });
+
+    res.status(200).json({
+      success: true,
+      count: consultants.length,
+      data: consultants,
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
 // ============================================
@@ -99,7 +119,19 @@ export async function createEngagement(
       return;
     }
 
-    const clientExists = await validateClient(parsed.data.client);
+    const scope = await getEngagementScope(req);
+
+    if (!scope) {
+      res.status(403).json({ success: false, message: "You do not have permission to create engagements." });
+      return;
+    }
+
+    const clientScope = req.user?.role === "Consultant"
+      ? { assignedConsultant: req.user.id }
+      : req.user?.role === "Tenant"
+        ? { tenantUser: req.user.id }
+        : {};
+    const clientExists = await validateClient(parsed.data.client, clientScope);
 
     if (!clientExists) {
       res.status(404).json({
@@ -259,7 +291,12 @@ export async function updateEngagement(
     }
 
     if (parsed.data.client) {
-      const clientExists = await validateClient(parsed.data.client);
+      const clientScope = req.user?.role === "Consultant"
+        ? { assignedConsultant: req.user.id }
+        : req.user?.role === "Tenant"
+          ? { tenantUser: req.user.id }
+          : {};
+      const clientExists = await validateClient(parsed.data.client, clientScope);
 
       if (!clientExists) {
         res.status(404).json({

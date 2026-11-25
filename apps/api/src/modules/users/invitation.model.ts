@@ -1,9 +1,11 @@
 
 import { Schema, model, models, Types } from "mongoose";
+import type { UserRole } from "./user.model";
 
 export interface IInvitation {
   email: string;
-  client: Types.ObjectId;
+  role: UserRole;
+  client?: Types.ObjectId;
   invitedBy: Types.ObjectId;
   tokenHash: string;
   expiresAt: Date;
@@ -24,8 +26,14 @@ const invitationSchema = new Schema<IInvitation>(
     client: {
       type: Schema.Types.ObjectId,
       ref: "Client",
-      required: true,
+      required: function(this: IInvitation) { return (this.role ?? "Tenant") === "Tenant"; },
       index: true,
+    },
+    role: {
+      type: String,
+      enum: ["Super Admin", "Admin", "Manager", "Consultant", "Analyst", "Tenant"],
+      default: "Tenant",
+      required: true,
     },
     invitedBy: {
       type: Schema.Types.ObjectId,

@@ -1,9 +1,13 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -98,6 +102,9 @@ function statusVariant(status: PropertyStatus) {
 }
 
 export default function PropertiesPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -152,7 +159,7 @@ export default function PropertiesPage() {
 
       if (!API_URL) throw new Error("API URL is not configured.");
 
-      const response = await fetch(`${API_URL}/properties`);
+      const response = await apiFetch(`${API_URL}/properties`);
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -308,7 +315,7 @@ export default function PropertiesPage() {
         ...(notes ? { notes } : {}),
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         editing
           ? `${API_URL}/properties/${editing._id}`
           : `${API_URL}/properties`,
@@ -356,7 +363,7 @@ export default function PropertiesPage() {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/properties/${selected._id}`,
         { method: "DELETE" }
       );
@@ -430,15 +437,15 @@ export default function PropertiesPage() {
             <Eye size={16} />
           </Button>
 
-          <Button
+          {canManage && <Button
             variant="ghost"
             title="Edit property"
             onClick={() => openEditForm(item)}
           >
             <Pencil size={16} />
-          </Button>
+          </Button>}
 
-          <Button
+          {canDelete && <Button
             variant="ghost"
             title="Delete property"
             onClick={() => {
@@ -448,7 +455,7 @@ export default function PropertiesPage() {
             }}
           >
             <Trash2 size={16} />
-          </Button>
+          </Button>}
         </div>
       ),
     },
@@ -463,7 +470,7 @@ export default function PropertiesPage() {
             <h1>Properties</h1>
             <p>Manage commercial properties, landlords and availability.</p>
           </div>
-          <Button onClick={openAddForm}>+ Add Property</Button>
+          {canManage && <Button onClick={openAddForm}>+ Add Property</Button>}
         </div>
 
         {error && (
@@ -888,14 +895,14 @@ export default function PropertiesPage() {
               </div>
 
               <div className="crm-modal-actions">
-                <Button
+                {canManage && <Button
                   variant="outline"
                   onClick={() => openEditForm(selected)}
                 >
                   <Pencil size={15} /> Edit Property
-                </Button>
+                </Button>}
 
-                <Button
+                {canDelete && <Button
                   variant="danger"
                   onClick={() => {
                     setDetailsOpen(false);
@@ -903,7 +910,7 @@ export default function PropertiesPage() {
                   }}
                 >
                   <Trash2 size={15} /> Delete
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

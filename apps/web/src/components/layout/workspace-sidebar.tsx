@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/components/auth/auth-provider";
 import {
   Activity,
   Building2,
@@ -12,16 +13,16 @@ import {
   Handshake,
   LayoutDashboard,
   MapPin,
-  Settings,
   Users,
   Wallet,
   CircleHelp,
   ChevronDown,
 } from "lucide-react";
+import Link from "next/link";
 
 const mainNavigation = [
-  { label: "Dashboard", icon: LayoutDashboard, href: "/" },
-  { label: "CRM & Clients", icon: Users, href: "/crm" },
+  { label: "Overview", icon: LayoutDashboard, href: "/" },
+  { label: "Clients", icon: Users, href: "/crm" },
   { label: "Engagements", icon: FolderKanban, href: "/engagements" },
   { label: "Requirements", icon: ClipboardList, href: "/requirements" },
   { label: "Properties", icon: Building2, href: "/properties" },
@@ -37,11 +38,17 @@ const mainNavigation = [
 const operationsNavigation = [
   { label: "Documents", icon: FolderKanban, href: "/documents" },
   { label: "Tasks & Activities", icon: Activity, href: "/activities" },
-  { label: "Settings", icon: Settings, href: "/settings" },
+];
+
+const advisoryNavigation = [
+  { label: "Users & Access", icon: Users, href: "/users", adminOnly: true },
 ];
 
 export default function WorkspaceSidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const navigation = mainNavigation;
+  const adminNavigation = advisoryNavigation.filter(item => user?.role === "Admin" || user?.role === "Super Admin");
 
   return (
     <aside className="sidebar">
@@ -60,8 +67,8 @@ export default function WorkspaceSidebar() {
       <div className="workspace-switch">
         <div className="workspace-avatar">TW</div>
         <div>
-          <b>Workspace</b>
-          <small>Internal operations</small>
+          <b>Advisory team</b>
+          <small>Tenant representation</small>
         </div>
         <ChevronDown size={15} />
       </div>
@@ -69,16 +76,16 @@ export default function WorkspaceSidebar() {
       <div className="nav-label">WORKSPACE</div>
 
       <nav>
-        {mainNavigation.map(({ label, icon: Icon, href }) => (
-          <a
+        {navigation.map(({ label, icon: Icon, href }) => (
+            <Link
             key={label}
             href={href}
-            className={`nav-item ${pathname === href ? "active" : ""}`}
+              className={`nav-item ${pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)) ? "active" : ""}`}
           >
             <Icon size={17} />
             <span>{label}</span>
             {label === "Site Visits" && <i className="nav-dot" />}
-          </a>
+            </Link>
         ))}
       </nav>
 
@@ -86,16 +93,21 @@ export default function WorkspaceSidebar() {
 
       <nav>
         {operationsNavigation.map(({ label, icon: Icon, href }) => (
-          <a
+          <Link
             key={label}
-            className={`nav-item ${pathname === href ? "active" : ""}`}
+            className={`nav-item ${pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}`}
             href={href}
           >
             <Icon size={17} />
             <span>{label}</span>
-          </a>
+          </Link>
         ))}
       </nav>
+
+      {adminNavigation.length > 0 && <>
+        <div className="nav-label operations-label">ADMINISTRATION</div>
+        <nav>{adminNavigation.map(({ label, icon: Icon, href }) => <Link key={label} className={`nav-item ${pathname.startsWith(href) ? "active" : ""}`} href={href}><Icon size={17} /><span>{label}</span></Link>)}</nav>
+      </>}
 
       <div className="sidebar-bottom">
         <div className="help-icon">

@@ -17,6 +17,12 @@ export interface IUser {
   role: UserRole;
   status: UserStatus;
   lastLoginAt?: Date;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
+  passwordResetOtpHash?: string;
+  passwordResetOtpExpiresAt?: Date;
+  passwordResetOtpAttempts?: number;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,6 +69,32 @@ const userSchema = new Schema<IUser>(
     },
     lastLoginAt: {
       type: Date,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    passwordResetOtpHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetOtpExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    passwordResetOtpAttempts: {
+      type: Number,
+      select: false,
+      default: 0,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      select: false,
     },
   },
   {

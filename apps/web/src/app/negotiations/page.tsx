@@ -1,7 +1,11 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canManageNegotiations, canSubmitNegotiationOffers } from "@/lib/permissions";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
@@ -97,6 +101,9 @@ const labelStyle: React.CSSProperties = {
 };
 
 export default function NegotiationsPage() {
+  const { user } = useAuth();
+  const canManage = canManageNegotiations(user?.role);
+  const canSubmitOffer = canSubmitNegotiationOffers(user?.role);
   const [items, setItems] = useState<Negotiation[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
@@ -130,7 +137,7 @@ export default function NegotiationsPage() {
   });
 
   const request = async (url: string, options?: RequestInit) => {
-    const response = await fetch(`${API}${url}`, {
+    const response = await apiFetch(`${API}${url}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -433,7 +440,7 @@ export default function NegotiationsPage() {
               Manage offers, counteroffers and lease negotiations.
             </p>
           </div>
-          <button
+          {canManage && <button
             onClick={() => {
               setError("");
               setShowCreate(true);
@@ -448,7 +455,7 @@ export default function NegotiationsPage() {
             }}
           >
             + New Negotiation
-          </button>
+          </button>}
         </div>
 
         <div style={{
@@ -661,7 +668,7 @@ export default function NegotiationsPage() {
                     {selected.negotiationNumber} · {selected.client?.name || "Client"}
                   </p>
                 </div>
-                <button
+                {canSubmitOffer && <button
                   onClick={() => setSelected(null)}
                   style={{
                     background: "transparent",
@@ -672,7 +679,7 @@ export default function NegotiationsPage() {
                   }}
                 >
                   ×
-                </button>
+                </button>}
               </div>
 
               <div style={{
@@ -709,7 +716,7 @@ export default function NegotiationsPage() {
                 </button>
               </div>
 
-              {!["Accepted", "Rejected", "Withdrawn"].includes(selected.status) && (
+              {canManage && !["Accepted", "Rejected", "Withdrawn"].includes(selected.status) && (
                 <div style={{
                   display: "flex",
                   flexWrap: "wrap",

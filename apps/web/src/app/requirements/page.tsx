@@ -1,9 +1,13 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -110,6 +114,9 @@ function statusVariant(status: RequirementStatus) {
 }
 
 export default function RequirementsPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
@@ -151,9 +158,9 @@ export default function RequirementsPage() {
 
       const [requirementResponse, clientResponse, engagementResponse] =
         await Promise.all([
-          fetch(`${API_URL}/requirements`),
-          fetch(`${API_URL}/clients`),
-          fetch(`${API_URL}/engagements`),
+          apiFetch(`${API_URL}/requirements`),
+          apiFetch(`${API_URL}/clients`),
+          apiFetch(`${API_URL}/engagements`),
         ]);
 
       const [requirementResult, clientResult, engagementResult] =
@@ -296,7 +303,7 @@ export default function RequirementsPage() {
         notes,
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         editing
           ? `${API_URL}/requirements/${editing._id}`
           : `${API_URL}/requirements`,
@@ -344,7 +351,7 @@ export default function RequirementsPage() {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/requirements/${selected._id}`,
         { method: "DELETE" }
       );
@@ -419,15 +426,15 @@ export default function RequirementsPage() {
             <Eye size={16} />
           </Button>
 
-          <Button
+          {canManage && <Button
             variant="ghost"
             title="Edit requirement"
             onClick={() => openEditForm(item)}
           >
             <Pencil size={16} />
-          </Button>
+          </Button>}
 
-          <Button
+          {canDelete && <Button
             variant="ghost"
             title="Delete requirement"
             onClick={() => {
@@ -437,7 +444,7 @@ export default function RequirementsPage() {
             }}
           >
             <Trash2 size={16} />
-          </Button>
+          </Button>}
         </div>
       ),
     },
@@ -452,7 +459,7 @@ export default function RequirementsPage() {
             <h1>Requirements</h1>
             <p>Manage client space requirements and leasing preferences.</p>
           </div>
-          <Button onClick={openAddForm}>+ New Requirement</Button>
+          {canManage && <Button onClick={openAddForm}>+ New Requirement</Button>}
         </div>
 
         {error && (
@@ -777,14 +784,14 @@ export default function RequirementsPage() {
               </div>
 
               <div className="crm-modal-actions">
-                <Button
+                {canManage && <Button
                   variant="outline"
                   onClick={() => openEditForm(selected)}
                 >
                   <Pencil size={15} /> Edit Requirement
-                </Button>
+                </Button>}
 
-                <Button
+                {canDelete && <Button
                   variant="danger"
                   onClick={() => {
                     setDetailsOpen(false);
@@ -792,7 +799,7 @@ export default function RequirementsPage() {
                   }}
                 >
                   <Trash2 size={15} /> Delete
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

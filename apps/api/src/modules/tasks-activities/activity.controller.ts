@@ -7,11 +7,30 @@ import Client from "../clients/client.model";
 import Engagement from "../engagements/engagement.model";
 import Property from "../properties/property.model";
 import Lease from "../leases/lease.model";
+import {
+  canAccessLinkedRecord,
+  canDeleteActivities,
+  canManageActivities,
+  getLinkedRecordScope,
+  isInternalReader,
+} from "../users/resource-access";
 
 import {
   createActivitySchema,
   updateActivitySchema,
 } from "./task-activity.validation";
+
+async function getActivityScope(req: Request): Promise<Record<string, unknown> | null> {
+  const linkedScope = await getLinkedRecordScope(req);
+  if (!linkedScope || isInternalReader(req)) return linkedScope;
+
+  const relatedClauses = Array.isArray(linkedScope.$or)
+    ? linkedScope.$or as Record<string, unknown>[]
+    : [];
+  const taskIds = await Task.find(linkedScope).distinct("_id");
+  if (taskIds.length) relatedClauses.push({ task: { $in: taskIds } });
+  return { $or: relatedClauses };
+}
 
 async function validateActivityRelationships(
   relatedTo?: string,
@@ -88,6 +107,27 @@ export async function createActivity(req: Request, res: Response, next: NextFunc
       return;
     }
 
+    if (parsed.data.relatedTo && parsed.data.relatedId) {
+      if (!(await canAccessLinkedRecord(req, parsed.data.relatedTo, parsed.data.relatedId))) {
+        res.status(404).json({ success: false, message: "Related record not found." });
+        return;
+      }
+    } else if (!parsed.data.task && !isInternalReader(req)) {
+      res.status(400).json({ success: false, message: "A linked record or permitted task is required." });
+      return;
+    }
+
+    if (parsed.data.task) {
+      const taskScope = await getLinkedRecordScope(req);
+      const task = taskScope
+        ? await Task.findOne({ _id: parsed.data.task, ...taskScope })
+        : null;
+      if (!task) {
+        res.status(404).json({ success: false, message: "Task not found." });
+        return;
+      }
+    }
+
     const activity = await Activity.create(parsed.data);
 
     res.status(201).json({
@@ -133,7 +173,13 @@ export async function getActivities(req: Request, res: Response, next: NextFunct
       ];
     }
 
-    const activities = await Activity.find(filter)
+    const scope = await getActivityScope(req);
+    if (!scope) {
+      res.status(403).json({ success: false, message: "You do not have permission to view activities." });
+      return;
+    }
+
+    const activities = await Activity.find({ $and: [scope, filter] })
       .populate("task", "title status priority")
       .sort({ activityDate: -1, createdAt: -1 });
 
@@ -154,8 +200,11 @@ export async function getActivityById(req: Request, res: Response, next: NextFun
       return;
     }
 
-    const activity = await Activity.findById(req.params.id)
-      .populate("task", "title status priority");
+    const scope = await getActivityScope(req);
+    const activity = scope
+      ? await Activity.findOne({ _id: req.params.id, ...scope })
+          .populate("task", "title status priority")
+      : null;
 
     if (!activity) {
       res.status(404).json({ success: false, message: "Activity not found." });
@@ -186,7 +235,15 @@ export async function updateActivity(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    const existing = await Activity.findById(req.params.id);
+    if (!canManageActivities(req)) {
+      res.status(403).json({ success: false, message: "You do not have permission to update activities." });
+      return;
+    }
+
+    const scope = await getActivityScope(req);
+    const existing = scope
+      ? await Activity.findOne({ _id: req.params.id, ...scope })
+      : null;
 
     if (!existing) {
       res.status(404).json({ success: false, message: "Activity not found." });
@@ -204,8 +261,32 @@ export async function updateActivity(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    const activity = await Activity.findByIdAndUpdate(
-      req.params.id,
+    const relatedTo = parsed.data.relatedTo ?? existing.relatedTo;
+    const relatedId = parsed.data.relatedId ?? existing.relatedId?.toString();
+    if (relatedTo && relatedId) {
+      if (!(await canAccessLinkedRecord(req, relatedTo, relatedId))) {
+        res.status(404).json({ success: false, message: "Related record not found." });
+        return;
+      }
+    } else if (!parsed.data.task && !existing.task && !isInternalReader(req)) {
+      res.status(400).json({ success: false, message: "A linked record or permitted task is required." });
+      return;
+    }
+
+    const taskId = parsed.data.task ?? existing.task?.toString();
+    if (taskId) {
+      const taskScope = await getLinkedRecordScope(req);
+      const task = taskScope
+        ? await Task.findOne({ _id: taskId, ...taskScope })
+        : null;
+      if (!task) {
+        res.status(404).json({ success: false, message: "Task not found." });
+        return;
+      }
+    }
+
+    const activity = await Activity.findOneAndUpdate(
+      { _id: req.params.id, ...scope },
       parsed.data,
       { new: true, runValidators: true }
     ).populate("task", "title status priority");
@@ -227,7 +308,15 @@ export async function deleteActivity(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    const activity = await Activity.findByIdAndDelete(req.params.id);
+    if (!canDeleteActivities(req)) {
+      res.status(403).json({ success: false, message: "You do not have permission to delete activities." });
+      return;
+    }
+
+    const scope = await getActivityScope(req);
+    const activity = scope
+      ? await Activity.findOneAndDelete({ _id: req.params.id, ...scope })
+      : null;
 
     if (!activity) {
       res.status(404).json({ success: false, message: "Activity not found." });

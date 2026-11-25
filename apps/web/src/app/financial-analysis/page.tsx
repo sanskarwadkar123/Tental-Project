@@ -1,7 +1,11 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
@@ -103,6 +107,9 @@ const labelStyle: React.CSSProperties = {
 };
 
 export default function FinancialAnalysisPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
   const [clients, setClients] = useState<Option[]>([]);
   const [engagements, setEngagements] = useState<Option[]>([]);
@@ -122,7 +129,7 @@ export default function FinancialAnalysisPage() {
   const [error, setError] = useState("");
 
   async function request(path: string, options?: RequestInit) {
-    const response = await fetch(`${API}${path}`, {
+    const response = await apiFetch(`${API}${path}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -392,12 +399,12 @@ export default function FinancialAnalysisPage() {
             </p>
           </div>
 
-          <button
+          {canManage && <button
             style={{ ...buttonStyle, background: "#2563eb" }}
             onClick={openCreate}
           >
             + New Analysis
-          </button>
+          </button>}
         </div>
 
         {error && !showForm && (
@@ -489,8 +496,8 @@ export default function FinancialAnalysisPage() {
                       </td>
                       <td style={{ padding: 14, whiteSpace: "nowrap" }}>
                         <button style={buttonStyle} onClick={() => setSelected(item)}>View</button>{" "}
-                        <button style={buttonStyle} onClick={() => openEdit(item)}>Edit</button>{" "}
-                        <button style={buttonStyle} onClick={() => setShowDelete(item._id)}>Delete</button>
+                        {canManage && <button style={buttonStyle} onClick={() => openEdit(item)}>Edit</button>}{" "}
+                        {canDelete && <button style={buttonStyle} onClick={() => setShowDelete(item._id)}>Delete</button>}
                       </td>
                     </tr>
                   );
@@ -647,13 +654,13 @@ export default function FinancialAnalysisPage() {
               </label>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-                <button
+                {canDelete && <button
                   type="button"
                   style={buttonStyle}
                   onClick={() => setShowForm(false)}
                 >
                   Cancel
-                </button>
+                </button>}
 
                 <button
                   type="submit"

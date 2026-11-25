@@ -6,6 +6,13 @@ import Client from "../clients/client.model";
 import Engagement from "../engagements/engagement.model";
 import Property from "../properties/property.model";
 import Lease from "../leases/lease.model";
+import {
+  canAccessLinkedRecord,
+  canDeleteTasks,
+  canManageTasks,
+  getLinkedRecordScope,
+  isInternalReader,
+} from "../users/resource-access";
 
 import {
   createTaskSchema,
@@ -78,6 +85,16 @@ export async function createTask(
       return;
     }
 
+    if (parsed.data.relatedTo && parsed.data.relatedId) {
+      if (!(await canAccessLinkedRecord(req, parsed.data.relatedTo, parsed.data.relatedId))) {
+        res.status(404).json({ success: false, message: "Related record not found." });
+        return;
+      }
+    } else if (!isInternalReader(req)) {
+      res.status(400).json({ success: false, message: "A linked record is required." });
+      return;
+    }
+
     const task = await Task.create(parsed.data);
 
     res.status(201).json({
@@ -128,7 +145,13 @@ export async function getTasks(
       filter.status = { $nin: ["Completed", "Cancelled"] };
     }
 
-    const tasks = await Task.find(filter).sort({
+    const scope = await getLinkedRecordScope(req);
+    if (!scope) {
+      res.status(403).json({ success: false, message: "You do not have permission to view tasks." });
+      return;
+    }
+
+    const tasks = await Task.find({ $and: [scope, filter] }).sort({
       dueDate: 1,
       createdAt: -1,
     });
@@ -157,7 +180,10 @@ export async function getTaskById(
       return;
     }
 
-    const task = await Task.findById(req.params.id);
+    const scope = await getLinkedRecordScope(req);
+    const task = scope
+      ? await Task.findOne({ _id: req.params.id, ...scope })
+      : null;
 
     if (!task) {
       res.status(404).json({
@@ -201,7 +227,15 @@ export async function updateTask(
       return;
     }
 
-    const existing = await Task.findById(req.params.id);
+    if (!canManageTasks(req)) {
+      res.status(403).json({ success: false, message: "You do not have permission to update tasks." });
+      return;
+    }
+
+    const scope = await getLinkedRecordScope(req);
+    const existing = scope
+      ? await Task.findOne({ _id: req.params.id, ...scope })
+      : null;
 
     if (!existing) {
       res.status(404).json({
@@ -227,8 +261,18 @@ export async function updateTask(
       return;
     }
 
-    const task = await Task.findByIdAndUpdate(
-      req.params.id,
+    if (relatedTo && relatedId) {
+      if (!(await canAccessLinkedRecord(req, relatedTo as "Client" | "Engagement" | "Property" | "Lease", relatedId))) {
+        res.status(404).json({ success: false, message: "Related record not found." });
+        return;
+      }
+    } else if (!isInternalReader(req)) {
+      res.status(400).json({ success: false, message: "A linked record is required." });
+      return;
+    }
+
+    const task = await Task.findOneAndUpdate(
+      { _id: req.params.id, ...scope },
       parsed.data,
       { new: true, runValidators: true }
     );
@@ -257,7 +301,15 @@ export async function deleteTask(
       return;
     }
 
-    const task = await Task.findByIdAndDelete(req.params.id);
+    if (!canDeleteTasks(req)) {
+      res.status(403).json({ success: false, message: "You do not have permission to delete tasks." });
+      return;
+    }
+
+    const scope = await getLinkedRecordScope(req);
+    const task = scope
+      ? await Task.findOneAndDelete({ _id: req.params.id, ...scope })
+      : null;
 
     if (!task) {
       res.status(404).json({

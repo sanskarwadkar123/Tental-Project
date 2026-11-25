@@ -1,5 +1,7 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { Upload, Download, Eye, Pencil, Trash2, RefreshCw, FileText } from "lucide-react";
 
@@ -77,7 +79,7 @@ export default function DocumentsPage() {
       if (search.trim()) params.set("search", search.trim());
       if (filter !== "All") params.set("category", filter);
 
-      const response = await fetch(`${API}/documents?${params}`);
+      const response = await apiFetch(`${API}/documents?${params}`);
       const result = await response.json();
 
       if (!response.ok || !result.success) throw new Error(result.message || "Unable to load documents.");
@@ -126,7 +128,7 @@ export default function DocumentsPage() {
         body.append("relatedId", relatedId);
       }
 
-      const response = await fetch(`${API}/documents`, { method: "POST", body });
+      const response = await apiFetch(`${API}/documents`, { method: "POST", body });
       const result = await response.json();
 
       if (!response.ok || !result.success) throw new Error(result.message || "Upload failed.");
@@ -159,7 +161,7 @@ export default function DocumentsPage() {
     setError("");
 
     try {
-      const response = await fetch(`${API}/documents/${selected._id}`, {
+      const response = await apiFetch(`${API}/documents/${selected._id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -189,7 +191,7 @@ export default function DocumentsPage() {
     setError("");
 
     try {
-      const response = await fetch(`${API}/documents/${selected._id}`, { method: "DELETE" });
+      const response = await apiFetch(`${API}/documents/${selected._id}`, { method: "DELETE" });
       const result = await response.json();
 
       if (!response.ok || !result.success) throw new Error(result.message || "Delete failed.");
@@ -205,14 +207,26 @@ export default function DocumentsPage() {
     }
   }
 
-  function download(item: DocumentRecord) {
+  async function download(item: DocumentRecord) {
     if (!API) return;
-    const link = document.createElement("a");
-    link.href = `${API}/documents/${item._id}/download`;
-    link.download = item.originalName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+
+    try {
+      const response = await apiFetch(`${API}/documents/${item._id}/download`);
+      if (!response.ok) {
+        throw new Error("Unable to download this document.");
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = item.originalName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to download this document.");
+    }
   }
 
   const columns: DataTableColumn<DocumentRecord>[] = [

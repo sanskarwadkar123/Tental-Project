@@ -1,8 +1,12 @@
 
 "use client";
 
+import { apiFetch } from "@/lib/api";
+
 import { useCallback, useEffect, useState } from "react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import LeaseMonitoring from "./lease-monitoring";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
@@ -35,7 +39,7 @@ type Lease = {
 };
 
 async function request(path: string) {
-  const response = await fetch(`${API}${path}`);
+  const response = await apiFetch(`${API}${path}`);
   const result = await response.json();
 
   if (!response.ok || result.success === false) {
@@ -46,6 +50,9 @@ async function request(path: string) {
 }
 
 export default function LeasesPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [leases, setLeases] = useState<Lease[]>([]);
   const [selectedLease, setSelectedLease] = useState<Lease | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,7 +127,7 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
     setSaving(true);
     setError("");
 
-    const result = await fetch(`${API}/leases/${selectedLease._id}`, {
+    const result = await apiFetch(`${API}/leases/${selectedLease._id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -155,7 +162,7 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
       setSaving(true);
       setError("");
 
-      const response = await fetch(`${API}/leases/${selectedLease._id}`, {
+      const response = await apiFetch(`${API}/leases/${selectedLease._id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
@@ -188,7 +195,7 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
       setSaving(true);
       setError("");
 
-      const response = await fetch(`${API}/leases/${selectedLease._id}`, {
+      const response = await apiFetch(`${API}/leases/${selectedLease._id}`, {
         method: "DELETE",
       });
 
@@ -319,10 +326,10 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
                   <p style={{ color: "#94a3b8", marginTop: 6 }}>{selectedLease.leaseNumber}</p>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button onClick={startEditing} style={smallButtonStyle}>
+                  {canManage && <button onClick={startEditing} style={smallButtonStyle}>
                     Edit Lease
-                  </button>
-                  <button
+                  </button>}
+                  {canDelete && <button
                     onClick={deleteLease}
                     disabled={saving}
                     style={{
@@ -332,16 +339,16 @@ const saveChanges = async (event: React.FormEvent<HTMLFormElement>) => {
                     }}
                   >
                     Delete Lease
-                  </button>
+                  </button>}
                   <button onClick={() => setSelectedLease(null)} style={closeButtonStyle}>
                     ✕
                   </button>
                 </div>
               </div>
 
-              <div style={{ marginTop: 20 }}>
+              {canManage && <div style={{ marginTop: 20 }}>
                 <span style={badgeStyle}>{selectedLease.status}</span>
-              </div>
+              </div>}
 
               <div style={{ marginTop: 20 }}>
                 <p style={{ color: "#94a3b8", fontSize: 13, marginBottom: 10 }}>

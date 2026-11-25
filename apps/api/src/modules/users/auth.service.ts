@@ -15,9 +15,9 @@ interface LoginInput {
   password: string;
 }
 
-function generateAccessToken(userId: string): string {
+function generateAccessToken(userId: string, tokenVersion = 0): string {
   return jwt.sign(
-    { sub: userId },
+    { sub: userId, ver: tokenVersion },
     env.jwtSecret,
     {
       expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
@@ -47,7 +47,7 @@ export async function registerUser(input: RegisterInput) {
     status: "Active",
   });
 
-  const accessToken = generateAccessToken(user.id);
+  const accessToken = generateAccessToken(user.id, user.tokenVersion);
 
   return {
     success: true as const,
@@ -66,7 +66,7 @@ export async function registerUser(input: RegisterInput) {
 export async function loginUser(input: LoginInput) {
   const user = await User.findOne({
     email: input.email,
-  }).select("+passwordHash");
+  }).select("+passwordHash +tokenVersion");
 
   if (!user) {
     return null;
@@ -88,7 +88,7 @@ export async function loginUser(input: LoginInput) {
   user.lastLoginAt = new Date();
   await user.save();
 
-  const accessToken = generateAccessToken(user.id);
+  const accessToken = generateAccessToken(user.id, user.tokenVersion);
 
   return {
     success: true as const,

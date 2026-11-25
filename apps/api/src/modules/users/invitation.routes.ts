@@ -1,11 +1,12 @@
 
 import { Router } from "express";
 
-import { sendInvitation } from "./invitation.controller";
+import { inspectInvitation, sendInvitation } from "./invitation.controller";
 import { requireAuth, requireRoles } from "./auth.middleware";
 
 const router = Router();
 
+router.post("/validate", inspectInvitation);
 router.post(
   "/",
   requireAuth,

@@ -1,7 +1,11 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
@@ -54,6 +58,9 @@ const money = (value: number) =>
   }).format(value || 0);
 
 export default function ProposalsPage() {
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [clients, setClients] = useState<Option[]>([]);
   const [engagements, setEngagements] = useState<Option[]>([]);
@@ -71,7 +78,7 @@ export default function ProposalsPage() {
   const [error, setError] = useState("");
 
   async function request(path: string, options?: RequestInit) {
-    const response = await fetch(`${API}${path}`, {
+    const response = await apiFetch(`${API}${path}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -321,9 +328,9 @@ export default function ProposalsPage() {
               Create and manage commercial leasing proposals.
             </p>
           </div>
-          <button style={{ ...buttonStyle, background: "#2563eb" }} onClick={openCreate}>
+          {canManage && <button style={{ ...buttonStyle, background: "#2563eb" }} onClick={openCreate}>
             + Create Proposal
-          </button>
+          </button>}
         </div>
 
         {error && !showForm && (
@@ -384,8 +391,8 @@ export default function ProposalsPage() {
                     </td>
                     <td style={{ padding: 14, whiteSpace: "nowrap" }}>
                       <button style={buttonStyle} onClick={() => setSelected(proposal)}>View</button>{" "}
-                      <button style={buttonStyle} onClick={() => openEdit(proposal)}>Edit</button>{" "}
-                      <button style={buttonStyle} onClick={() => setShowDelete(proposal._id)}>Delete</button>
+                      {canManage && <button style={buttonStyle} onClick={() => openEdit(proposal)}>Edit</button>}{" "}
+                      {canDelete && <button style={buttonStyle} onClick={() => setShowDelete(proposal._id)}>Delete</button>}
                     </td>
                   </tr>
                 ))}
@@ -461,7 +468,7 @@ export default function ProposalsPage() {
               <p style={{ color: "#94a3b8", margin: "12px 0 20px" }}>This action cannot be undone.</p>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
                 <button style={buttonStyle} onClick={() => setShowDelete(null)}>Cancel</button>
-                <button style={{ ...buttonStyle, background: "#b91c1c" }} onClick={() => handleDelete(showDelete)}>Delete</button>
+                {canDelete && <button style={{ ...buttonStyle, background: "#b91c1c" }} onClick={() => handleDelete(showDelete)}>Delete</button>}
               </div>
             </div>
           </div>

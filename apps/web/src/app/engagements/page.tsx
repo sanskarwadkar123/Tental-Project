@@ -1,9 +1,14 @@
 "use client";
 
+
+import { apiFetch } from "@/lib/api";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canDeleteRecords, canManageRecords } from "@/lib/permissions";
 import Button from "@/components/ui/button";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -33,6 +38,11 @@ interface Client {
   email: string;
 }
 
+interface Consultant {
+  _id: string;
+  name: string;
+}
+
 interface Engagement {
     id:string;
   _id: string;
@@ -48,6 +58,7 @@ interface Engagement {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const NO_CONSULTANT = "__none__";
 function mapEngagement(item: Omit<Engagement, "id">): Engagement {
   return {
     ...item,
@@ -95,8 +106,13 @@ function statusVariant(status: EngagementStatus) {
 }
 
 export default function EngagementsPage() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const canManage = canManageRecords(user?.role);
+  const canDelete = canDeleteRecords(user?.role);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [consultants, setConsultants] = useState<Consultant[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -131,13 +147,17 @@ export default function EngagementsPage() {
       }
 
       const [engagementResponse, clientResponse] = await Promise.all([
-        fetch(`${API_URL}/engagements`),
-        fetch(`${API_URL}/clients`),
+        apiFetch(`${API_URL}/engagements`),
+        apiFetch(`${API_URL}/clients`),
       ]);
+      const consultantResponse = canManage
+        ? await apiFetch(`${API_URL}/engagements/consultants`)
+        : undefined;
 
-      const [engagementResult, clientResult] = await Promise.all([
+      const [engagementResult, clientResult, consultantResult] = await Promise.all([
         engagementResponse.json(),
         clientResponse.json(),
+        consultantResponse?.json() ?? Promise.resolve({ success: true, data: [] }),
       ]);
 
       if (!engagementResponse.ok || !engagementResult.success) {
@@ -150,8 +170,13 @@ export default function EngagementsPage() {
         throw new Error(clientResult.message || "Unable to load clients.");
       }
 
+      if (consultantResponse && (!consultantResponse.ok || !consultantResult.success)) {
+        throw new Error(consultantResult.message || "Unable to load consultants.");
+      }
+
       setEngagements(engagementResult.data.map(mapEngagement));
       setClients(clientResult.data);
+      setConsultants(consultantResult.data);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load workspace data."
@@ -162,7 +187,13 @@ export default function EngagementsPage() {
   }
 
   useEffect(() => {
-    void loadData();
+    void (async () => {
+      await loadData();
+      if (canManage && new URLSearchParams(window.location.search).get("new") === "1") {
+        openAddForm();
+        router.replace("/engagements", { scroll: false });
+      }
+    })();
   }, []);
 
   const filteredEngagements = useMemo(() => {
@@ -172,7 +203,7 @@ export default function EngagementsPage() {
         item.client?.name,
         item.client?.company,
         item.engagementType,
-        item.assignedConsultant,
+        consultants.find(person => person._id === item.assignedConsultant)?.name || item.assignedConsultant,
       ]
         .join(" ")
         .toLowerCase();
@@ -184,7 +215,7 @@ export default function EngagementsPage() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [engagements, search, statusFilter]);
+  }, [engagements, consultants, search, statusFilter]);
 
   const activeCount = engagements.filter(
     (item) => item.status === "Active"
@@ -221,7 +252,11 @@ export default function EngagementsPage() {
     setTitle(item.title);
     setClientId(item.client?._id || "");
     setEngagementType(item.engagementType);
-    setConsultant(item.assignedConsultant || "");
+    setConsultant(
+      item.assignedConsultant && consultants.some(person => person._id === item.assignedConsultant)
+        ? item.assignedConsultant
+        : ""
+    );
     setStartDate(item.startDate.slice(0, 10));
     setTargetDate(item.targetDate?.slice(0, 10) || "");
     setStatus(item.status);
@@ -248,14 +283,14 @@ export default function EngagementsPage() {
         title,
         client: clientId,
         engagementType,
-        assignedConsultant: consultant,
+        assignedConsultant: consultant && consultant !== NO_CONSULTANT ? consultant : null,
         startDate,
         ...(targetDate ? { targetDate } : {}),
         status,
         notes,
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         editing
           ? `${API_URL}/engagements/${editing._id}`
           : `${API_URL}/engagements`,
@@ -307,7 +342,7 @@ export default function EngagementsPage() {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/engagements/${selected._id}`,
         { method: "DELETE" }
       );
@@ -380,15 +415,15 @@ export default function EngagementsPage() {
             <Eye size={16} />
           </Button>
 
-          <Button
+          {canManage && <Button
             variant="ghost"
             title="Edit engagement"
             onClick={() => openEditForm(item)}
           >
             <Pencil size={16} />
-          </Button>
+          </Button>}
 
-          <Button
+          {canDelete && <Button
             variant="ghost"
             title="Delete engagement"
             onClick={() => {
@@ -398,7 +433,7 @@ export default function EngagementsPage() {
             }}
           >
             <Trash2 size={16} />
-          </Button>
+          </Button>}
         </div>
       ),
     },
@@ -414,7 +449,7 @@ export default function EngagementsPage() {
             <p>Manage client assignments and leasing projects.</p>
           </div>
 
-          <Button onClick={openAddForm}>+ New Engagement</Button>
+          {canManage && <Button onClick={openAddForm}>+ New Engagement</Button>}
         </div>
 
         {error && (
@@ -521,6 +556,7 @@ export default function EngagementsPage() {
                 <Select
                   value={clientId}
                   onChange={(event) => setClientId(event.target.value)}
+                  required
                   options={[
                     { label: "Choose a client", value: "" },
                     ...clients.map((client) => ({
@@ -542,11 +578,18 @@ export default function EngagementsPage() {
                 />
               </div>
 
-              <Input
+              <Select
                 label="Assigned Consultant"
-                placeholder="Consultant name"
                 value={consultant}
                 onChange={(event) => setConsultant(event.target.value)}
+                options={[
+                  { label: "Not assigned", value: NO_CONSULTANT },
+                  ...consultants.map((person) => ({
+                    label: person.name,
+                    value: person._id,
+                  })),
+                ]}
+                hint="Optional. Choose an active consultant to assign this engagement."
               />
 
               <Input
@@ -636,7 +679,10 @@ export default function EngagementsPage() {
 
               <div>
                 <p className="crm-stat-label">Assigned Consultant</p>
-                <strong>{selected.assignedConsultant || "Not assigned"}</strong>
+                <strong>
+                  {consultants.find(person => person._id === selected.assignedConsultant)?.name ||
+                    (selected.assignedConsultant ? "Consultant unavailable" : "Not assigned")}
+                </strong>
               </div>
 
               <div>
@@ -662,14 +708,14 @@ export default function EngagementsPage() {
               </div>
 
               <div className="crm-modal-actions">
-                <Button
+                {canManage && <Button
                   variant="outline"
                   onClick={() => openEditForm(selected)}
                 >
                   <Pencil size={15} /> Edit Engagement
-                </Button>
+                </Button>}
 
-                <Button
+                {canDelete && <Button
                   variant="danger"
                   onClick={() => {
                     setDetailsOpen(false);
@@ -677,7 +723,7 @@ export default function EngagementsPage() {
                   }}
                 >
                   <Trash2 size={15} /> Delete
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

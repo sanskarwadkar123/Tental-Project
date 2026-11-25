@@ -1,6 +1,8 @@
 
 "use client";
 
+import { apiFetch } from "@/lib/api";
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Activity,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 
 import WorkspaceShell from "@/components/layout/workspace-shell";
+import { useAuth } from "@/components/auth/auth-provider";
 
 type TaskPriority = "Low" | "Medium" | "High" | "Urgent";
 type TaskStatus = "Todo" | "In Progress" | "Completed" | "Cancelled";
@@ -61,6 +64,8 @@ interface ActivityRecord {
   };
   createdAt?: string;
 }
+
+interface BusinessRecordOption { type: RelatedType; id: string; label: string }
 
 type Tab = "tasks" | "activities";
 
@@ -219,10 +224,16 @@ function StatCard({
 }
 
 export default function ActivitiesPage() {
+  const { user } = useAuth();
+  const canManageTasks = ["Super Admin", "Admin", "Manager", "Consultant"].includes(user?.role || "");
+  const canDeleteTasks = ["Super Admin", "Admin", "Manager"].includes(user?.role || "");
+  const canManageActivities = canManageTasks;
+  const canDeleteActivities = ["Super Admin", "Admin"].includes(user?.role || "");
   const [activeTab, setActiveTab] = useState<Tab>("tasks");
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [activities, setActivities] = useState<ActivityRecord[]>([]);
+  const [businessRecords, setBusinessRecords] = useState<BusinessRecordOption[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -276,8 +287,8 @@ export default function ActivitiesPage() {
       }
 
       const [taskResponse, activityResponse] = await Promise.all([
-        fetch(`${API_URL}/tasks`),
-        fetch(`${API_URL}/activities`),
+        apiFetch(`${API_URL}/tasks`),
+        apiFetch(`${API_URL}/activities`),
       ]);
 
       const [taskResult, activityResult] = await Promise.all([
@@ -309,6 +320,36 @@ export default function ActivitiesPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!API_URL) return;
+    let active = true;
+    const endpoints: Array<{ type: RelatedType; path: string }> = [
+      { type: "Client", path: "clients" },
+      { type: "Engagement", path: "engagements" },
+      { type: "Property", path: "properties" },
+      { type: "Lease", path: "leases" },
+    ];
+    void Promise.all(endpoints.map(async endpoint => {
+      try {
+        const response = await apiFetch(`${API_URL}/${endpoint.path}`);
+        const result = await response.json() as { success?: boolean; data?: unknown; message?: string };
+        if (!response.ok || !result.success) return [] as BusinessRecordOption[];
+        const payload = result.data as { leases?: Record<string, unknown>[]; records?: Record<string, unknown>[] } | Record<string, unknown>[] | undefined;
+        const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.leases) ? payload.leases : Array.isArray(payload?.records) ? payload.records : [];
+        return rows.flatMap(item => {
+          const id = typeof item._id === "string" ? item._id : "";
+          if (!id) return [];
+          const title = [item.title, item.propertyName, item.name, item.leaseNumber].find(value => typeof value === "string" && value.trim());
+          const company = [item.company, item.companyName].find(value => typeof value === "string" && value.trim());
+          return [{ type: endpoint.type, id, label: `${String(title || endpoint.type)}${company ? ` — ${String(company)}` : ""}` }];
+        });
+      } catch {
+        return [] as BusinessRecordOption[];
+      }
+    })).then(groups => { if (active) setBusinessRecords(groups.flat()); });
+    return () => { active = false; };
+  }, []);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
@@ -433,7 +474,7 @@ export default function ActivitiesPage() {
           : {}),
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         isEditing
           ? `${API_URL}/tasks/${editingTask!._id}`
           : `${API_URL}/tasks`,
@@ -536,7 +577,7 @@ export default function ActivitiesPage() {
           : {}),
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         isEditing
           ? `${API_URL}/activities/${editingActivity!._id}`
           : `${API_URL}/activities`,
@@ -575,7 +616,7 @@ export default function ActivitiesPage() {
       const endpoint =
         deleteTarget.type === "tasks" ? "tasks" : "activities";
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/${endpoint}/${deleteTarget.id}`,
         { method: "DELETE" }
       );
@@ -632,7 +673,7 @@ export default function ActivitiesPage() {
             </p>
           </div>
 
-          <button
+          {(activeTab === "tasks" ? canManageTasks : canManageActivities) && <button
             onClick={
               activeTab === "tasks" ? openAddTask : openAddActivity
             }
@@ -640,7 +681,7 @@ export default function ActivitiesPage() {
           >
             <Plus size={18} />
             {activeTab === "tasks" ? "Create Task" : "Log Activity"}
-          </button>
+          </button>}
         </div>
 
         {/* Statistics */}
@@ -863,20 +904,20 @@ export default function ActivitiesPage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-1">
-                            <button
+                            {canManageTasks && <button
                               title="Edit task"
                               onClick={() => openEditTask(task)}
                               className="rounded-lg p-2 text-slate-400 hover:bg-blue-500/10 hover:text-blue-400"
                             >
                               <Pencil size={16} />
-                            </button>
-                            <button
+                            </button>}
+                            {canDeleteTasks && <button
                               title="Delete task"
                               onClick={() => openDeleteTask(task)}
                               className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
                             >
                               <Trash2 size={16} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -963,20 +1004,20 @@ export default function ActivitiesPage() {
                     </div>
 
                     <div className="flex shrink-0 gap-1 sm:justify-end">
-                      <button
+                      {canManageActivities && <button
                         title="Edit activity"
                         onClick={() => openEditActivity(activity)}
                         className="rounded-lg p-2 text-slate-400 hover:bg-blue-500/10 hover:text-blue-400"
                       >
                         <Pencil size={16} />
-                      </button>
-                      <button
+                      </button>}
+                      {canDeleteActivities && <button
                         title="Delete activity"
                         onClick={() => openDeleteActivity(activity)}
                         className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
                       >
                         <Trash2 size={16} />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))}
@@ -1087,9 +1128,7 @@ export default function ActivitiesPage() {
                   <label className={labelClass}>Record Type</label>
                   <select
                     value={taskRelatedTo}
-                    onChange={(event) =>
-                      setTaskRelatedTo(event.target.value)
-                    }
+                    onChange={(event) => { setTaskRelatedTo(event.target.value); setTaskRelatedId(""); }}
                     className={inputClass}
                   >
                     <option value="">None</option>
@@ -1102,19 +1141,21 @@ export default function ActivitiesPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Record ID</label>
-                  <input
+                  <label className={labelClass}>Related record</label>
+                  <select
                     value={taskRelatedId}
-                    onChange={(event) =>
-                      setTaskRelatedId(event.target.value)
-                    }
+                    onChange={(event) => setTaskRelatedId(event.target.value)}
+                    required={Boolean(taskRelatedTo)}
                     className={inputClass}
-                    placeholder="MongoDB record ID"
-                  />
+                    disabled={!taskRelatedTo}
+                  >
+                    <option value="">{taskRelatedTo ? "Choose a record" : "Choose a record type first"}</option>
+                    {businessRecords.filter(item => item.type === taskRelatedTo).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
                 </div>
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                Enter both the record type and its ID, or leave both empty.
+                Choose a type to see accessible workspace records, or leave both fields empty.
               </p>
             </div>
 
@@ -1249,9 +1290,7 @@ export default function ActivitiesPage() {
                   <label className={labelClass}>Record Type</label>
                   <select
                     value={activityRelatedTo}
-                    onChange={(event) =>
-                      setActivityRelatedTo(event.target.value)
-                    }
+                    onChange={(event) => { setActivityRelatedTo(event.target.value); setActivityRelatedId(""); }}
                     className={inputClass}
                   >
                     <option value="">None</option>
@@ -1264,19 +1303,21 @@ export default function ActivitiesPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Record ID</label>
-                  <input
+                  <label className={labelClass}>Related record</label>
+                  <select
                     value={activityRelatedId}
-                    onChange={(event) =>
-                      setActivityRelatedId(event.target.value)
-                    }
+                    onChange={(event) => setActivityRelatedId(event.target.value)}
+                    required={Boolean(activityRelatedTo)}
                     className={inputClass}
-                    placeholder="MongoDB record ID"
-                  />
+                    disabled={!activityRelatedTo}
+                  >
+                    <option value="">{activityRelatedTo ? "Choose a record" : "Choose a record type first"}</option>
+                    {businessRecords.filter(item => item.type === activityRelatedTo).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
                 </div>
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                Enter both the record type and its ID, or leave both empty.
+                Choose a type to see accessible workspace records, or leave both fields empty.
               </p>
             </div>
 
