@@ -23,6 +23,8 @@ import FinancialAnalysis from "../financial-analysis/financial-analysis.model";
 import Negotiation from "../negotiations/negotiation.model";
 import Lease from "../leases/lease.model";
 import User from "../users/user.model";
+import Workspace from "../workspaces/workspace.model";
+import { runWithWorkspace } from "../workspaces/workspace-context";
 
 test("business resource endpoints enforce role and client access", async () => {
   const mongoUri = env.mongoUri;
@@ -356,6 +358,56 @@ test("business resource endpoints enforce role and client access", async () => {
     assert.ok(workspaceUsers.some((workspaceUser: { email: string }) => workspaceUser.email === adminEmail));
     assert.equal((await fetch(`${api}/users`, { headers: consultantHeaders })).status, 403);
 
+    const isolatedWorkspace = await Workspace.create({
+      name: "Second Test Workspace",
+      slug: `second-test-${suffix}`,
+      status: "Active",
+    });
+    const isolatedAdmin = await User.create({
+      name: "Second Workspace Admin",
+      email: `isolated-admin-${suffix}@example.test`,
+      passwordHash: await bcrypt.hash("IsolatedAdmin!2026", 4),
+      role: "Admin",
+      status: "Active",
+      workspaceId: isolatedWorkspace._id,
+    });
+    const duplicateEmailClient = await runWithWorkspace(String(isolatedWorkspace._id), async () => await Client.create({
+      name: "Isolated Client",
+      company: "Second Workspace Company",
+      email: clients[0].email,
+      phone: "1234567890",
+    }));
+    const isolatedLoginResponse = await fetch(`${api}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: isolatedAdmin.email, password: "IsolatedAdmin!2026" }),
+    });
+    assert.equal(isolatedLoginResponse.status, 200);
+    const isolatedLogin = await isolatedLoginResponse.json() as { accessToken: string };
+    const isolatedHeaders = { Authorization: `Bearer ${isolatedLogin.accessToken}` };
+    const isolatedClientsResponse = await fetch(`${api}/clients`, { headers: isolatedHeaders });
+    assert.equal(isolatedClientsResponse.status, 200);
+    const isolatedClients = await isolatedClientsResponse.json() as { data: Array<{ _id: string }> };
+    assert.deepEqual(isolatedClients.data.map(client => client._id), [String(duplicateEmailClient._id)]);
+    const currentWorkspaceResponse = await fetch(`${api}/workspaces/current`, { headers: isolatedHeaders });
+    assert.equal(currentWorkspaceResponse.status, 200);
+    const currentWorkspace = await currentWorkspaceResponse.json() as { data: { id: string; name: string } };
+    assert.equal(currentWorkspace.data.id, String(isolatedWorkspace._id));
+    assert.equal(currentWorkspace.data.name, isolatedWorkspace.name);
+    const crossWorkspaceUserInvite = await fetch(`${api}/invitations`, {
+      method: "POST",
+      headers: { ...isolatedHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: adminEmail, role: "Consultant" }),
+    });
+    assert.equal(crossWorkspaceUserInvite.status, 409);
+    const isolatedReportsResponse = await fetch(`${api}/reports/overview`, { headers: isolatedHeaders });
+    assert.equal(isolatedReportsResponse.status, 200);
+    const isolatedReports = await isolatedReportsResponse.json() as {
+      data: { clients: { total: number; byType: Array<{ count: number }> } };
+    };
+    assert.equal(isolatedReports.data.clients.total, 1);
+    assert.equal(isolatedReports.data.clients.byType.reduce((sum, item) => sum + item.count, 0), 1);
+
     const invitedConsultantEmail = `invited-${suffix}@example.test`;
     const invitationResponse = await fetch(`${api}/invitations`, {
       method: "POST",
@@ -400,10 +452,17 @@ test("business resource endpoints enforce role and client access", async () => {
     });
     assert.equal(invitedLogin.status, 200);
 
+    const workspaceAdminInvitation = await fetch(`${api}/invitations`, {
+      method: "POST",
+      headers: { ...adminHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: `additional-admin-${suffix}@example.test`, role: "Admin" }),
+    });
+    assert.equal(workspaceAdminInvitation.status, 201);
+
     const forbiddenAdminInvite = await fetch(`${api}/invitations`, {
       method: "POST",
       headers: { ...adminHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: `another-${suffix}@example.test`, role: "Admin" }),
+      body: JSON.stringify({ email: `another-${suffix}@example.test`, role: "Super Admin" }),
     });
     assert.equal(forbiddenAdminInvite.status, 403);
 

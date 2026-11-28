@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type FinancialAnalysisStatus =
   | "Draft"
@@ -133,6 +134,7 @@ const financialAnalysisSchema = new Schema<IFinancialAnalysis>(
 financialAnalysisSchema.index({ client: 1, createdAt: -1 });
 financialAnalysisSchema.index({ engagement: 1, status: 1 });
 
+financialAnalysisSchema.plugin(workspaceScopedPlugin);
 const FinancialAnalysis =
   models.FinancialAnalysis ||
   model<IFinancialAnalysis>("FinancialAnalysis", financialAnalysisSchema);

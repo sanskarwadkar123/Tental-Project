@@ -4,10 +4,12 @@ import helmet from "helmet";
 import type { ErrorRequestHandler } from "express";
 
 import { env } from "./config/env";
+import devMailboxRoutes from "./modules/dev-mailbox/dev-mailbox.routes";
 
 import healthRoutes from "./modules/health/health.routes";
 import authRoutes from "./modules/users/auth.routes";
 import invitationRoutes from "./modules/users/invitation.routes";
+import workspaceRoutes from "./modules/workspaces/workspace.routes";
 import userRoutes from "./modules/users/user.routes";
 import { requireAuth } from "./modules/users/auth.middleware";
 
@@ -51,6 +53,10 @@ app.get("/api/v1", (_req, res) => {
 app.use("/api/v1/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/invitations", invitationRoutes);
+app.use("/api/v1/workspaces", workspaceRoutes);
+if (env.devEmailCapture) {
+  app.use("/api/v1/_dev/mailbox", devMailboxRoutes);
+}
 
 // ============================================
 // AUTHENTICATION PROTECTION

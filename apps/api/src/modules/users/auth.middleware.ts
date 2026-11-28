@@ -3,6 +3,12 @@ import jwt, { JsonWebTokenError } from "jsonwebtoken";
 
 import { env } from "../../config/env";
 import User, { type UserRole } from "./user.model";
+import Workspace from "../workspaces/workspace.model";
+import {
+  LEGACY_WORKSPACE_ID,
+  LEGACY_WORKSPACE_NAME,
+  runWithWorkspace,
+} from "../workspaces/workspace-context";
 
 // ============================================
 // EXPRESS REQUEST TYPE
@@ -14,6 +20,9 @@ declare global {
       user?: {
         id: string;
         role: UserRole;
+        workspaceId: string;
+        workspaceName: string;
+        workspaceSlug: string;
       };
     }
   }
@@ -78,7 +87,7 @@ export async function requireAuth(
 
   try {
     const user = await User.findById(decoded.sub).select(
-      "_id role status +tokenVersion"
+      "_id role status workspaceId +tokenVersion"
     );
 
     if (!user || user.status !== "Active") {
@@ -98,12 +107,32 @@ export async function requireAuth(
       return;
     }
 
+    const workspaceId = user.workspaceId?.toString() ?? LEGACY_WORKSPACE_ID;
+    const workspace = await Workspace.findById(workspaceId).select("name slug status");
+    if (workspace && workspace.status !== "Active") {
+      res.status(403).json({
+        success: false,
+        message: "This workspace is not active.",
+      });
+      return;
+    }
+    if (!workspace && workspaceId !== LEGACY_WORKSPACE_ID) {
+      res.status(403).json({
+        success: false,
+        message: "Workspace is unavailable.",
+      });
+      return;
+    }
+
     req.user = {
       id: user.id,
       role: user.role,
+      workspaceId,
+      workspaceName: workspace?.name ?? LEGACY_WORKSPACE_NAME,
+      workspaceSlug: workspace?.slug ?? "tenant-workspace",
     };
 
-    next();
+    runWithWorkspace(workspaceId, next);
   } catch (error) {
     // Database/server errors must not be reported as invalid tokens.
     next(error);

@@ -16,7 +16,6 @@ import {
   Users,
   Wallet,
   CircleHelp,
-  ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -49,6 +48,12 @@ export default function WorkspaceSidebar() {
   const { user } = useAuth();
   const navigation = mainNavigation;
   const adminNavigation = advisoryNavigation.filter(item => user?.role === "Admin" || user?.role === "Super Admin");
+  const workspaceInitials = user?.workspaceName
+    ?.split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part[0].toUpperCase())
+    .join("") || "TW";
 
   return (
     <aside className="sidebar">
@@ -65,12 +70,11 @@ export default function WorkspaceSidebar() {
       </div>
 
       <div className="workspace-switch">
-        <div className="workspace-avatar">TW</div>
+        <div className="workspace-avatar">{workspaceInitials}</div>
         <div>
-          <b>Advisory team</b>
-          <small>Tenant representation</small>
+          <b>{user?.workspaceName || "Tenant Workspace"}</b>
+          <small>Commercial real estate team</small>
         </div>
-        <ChevronDown size={15} />
       </div>
 
       <div className="nav-label">WORKSPACE</div>

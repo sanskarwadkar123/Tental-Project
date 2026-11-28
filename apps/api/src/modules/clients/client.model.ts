@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type ClientStatus = "Active" | "Pending" | "Inactive";
 export type ClientType = "Individual" | "Company";
@@ -36,7 +37,6 @@ const clientSchema = new Schema<IClient>(
       trim: true,
       lowercase: true,
       maxlength: 254,
-      unique: true,
     },
     phone: { type: String, required: true, trim: true, maxlength: 20 },
     status: {
@@ -75,6 +75,8 @@ const clientSchema = new Schema<IClient>(
   }
 );
 
+clientSchema.index({ workspaceId: 1, email: 1 }, { unique: true });
+clientSchema.plugin(workspaceScopedPlugin);
 const Client = models.Client || model<IClient>("Client", clientSchema);
 
 export default Client;

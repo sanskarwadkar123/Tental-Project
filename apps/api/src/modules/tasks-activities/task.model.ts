@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type TaskPriority = "Low" | "Medium" | "High" | "Urgent";
 export type TaskStatus = "Todo" | "In Progress" | "Completed" | "Cancelled";
@@ -77,6 +78,7 @@ taskSchema.index({ status: 1, dueDate: 1 });
 taskSchema.index({ assignedTo: 1, status: 1 });
 taskSchema.index({ relatedTo: 1, relatedId: 1 });
 
+taskSchema.plugin(workspaceScopedPlugin);
 const Task = models.Task || model<ITask>("Task", taskSchema);
 
 export default Task;

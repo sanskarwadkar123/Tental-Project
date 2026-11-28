@@ -1,4 +1,5 @@
-import { Schema, model, models } from "mongoose";
+import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type UserRole =
   | "Super Admin"
@@ -16,6 +17,11 @@ export interface IUser {
   passwordHash: string;
   role: UserRole;
   status: UserStatus;
+  workspaceId: Types.ObjectId;
+  emailVerifiedAt?: Date;
+  emailVerificationOtpHash?: string;
+  emailVerificationOtpExpiresAt?: Date;
+  emailVerificationOtpAttempts?: number;
   lastLoginAt?: Date;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
@@ -67,6 +73,10 @@ const userSchema = new Schema<IUser>(
       enum: ["Active", "Inactive"],
       default: "Active",
     },
+    emailVerifiedAt: { type: Date },
+    emailVerificationOtpHash: { type: String, select: false },
+    emailVerificationOtpExpiresAt: { type: Date, select: false },
+    emailVerificationOtpAttempts: { type: Number, select: false, default: 0 },
     lastLoginAt: {
       type: Date,
     },
@@ -102,6 +112,8 @@ const userSchema = new Schema<IUser>(
     versionKey: false,
   }
 );
+
+userSchema.plugin(workspaceScopedPlugin);
 
 const User = models.User || model<IUser>("User", userSchema);
 

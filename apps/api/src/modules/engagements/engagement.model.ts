@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type EngagementType =
   | "Office Leasing"
@@ -90,6 +91,7 @@ const engagementSchema = new Schema<IEngagement>(
 
 engagementSchema.index({ client: 1, createdAt: -1 });
 
+engagementSchema.plugin(workspaceScopedPlugin);
 const Engagement =
   models.Engagement ||
   model<IEngagement>("Engagement", engagementSchema);

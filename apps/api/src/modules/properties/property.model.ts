@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type PropertyType =
   | "Office"
@@ -186,6 +187,7 @@ const propertySchema = new Schema<IProperty>(
 propertySchema.index({ city: 1, propertyType: 1, status: 1 });
 propertySchema.index({ propertyName: "text", locality: "text", city: "text" });
 
+propertySchema.plugin(workspaceScopedPlugin);
 const Property =
   models.Property || model<IProperty>("Property", propertySchema);
 

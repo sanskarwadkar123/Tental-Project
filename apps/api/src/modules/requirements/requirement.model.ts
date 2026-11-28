@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type RequirementStatus =
   | "Draft"
@@ -111,6 +112,7 @@ const requirementSchema = new Schema<IRequirement>(
 
 requirementSchema.index({ client: 1, engagement: 1 });
 
+requirementSchema.plugin(workspaceScopedPlugin);
 const Requirement =
   models.Requirement ||
   model<IRequirement>("Requirement", requirementSchema);

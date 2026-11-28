@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type DocumentCategory =
   | "Agreement"
@@ -101,6 +102,7 @@ documentSchema.index({ category: 1 });
 documentSchema.index({ relatedTo: 1, relatedId: 1 });
 documentSchema.index({ createdAt: -1 });
 
+documentSchema.plugin(workspaceScopedPlugin);
 const DocumentModel =
   models.Document || model<IDocument>("Document", documentSchema);
 

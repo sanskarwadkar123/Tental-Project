@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type ActivityType =
   | "Call"
@@ -88,6 +89,7 @@ const activitySchema = new Schema<IActivity>(
 activitySchema.index({ activityDate: -1 });
 activitySchema.index({ relatedTo: 1, relatedId: 1 });
 
+activitySchema.plugin(workspaceScopedPlugin);
 const Activity =
   models.Activity || model<IActivity>("Activity", activitySchema);
 

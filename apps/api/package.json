@@ -8,6 +8,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:documents": "tsx --test src/modules/documents/document.security.test.ts",
+    "test:workspaces": "tsx --test src/modules/workspaces/workspace.registration.test.ts",
     "create-super-admin": "tsx src/scripts/create-super-admin.ts"
   },
   "dependencies": {

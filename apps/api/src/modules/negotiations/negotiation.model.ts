@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type NegotiationStatus =
   | "Draft"
@@ -162,6 +163,7 @@ const negotiationSchema = new Schema<INegotiation>(
 negotiationSchema.index({ client: 1, createdAt: -1 });
 negotiationSchema.index({ engagement: 1, status: 1 });
 
+negotiationSchema.plugin(workspaceScopedPlugin);
 const Negotiation =
   models.Negotiation ||
   model<INegotiation>("Negotiation", negotiationSchema);

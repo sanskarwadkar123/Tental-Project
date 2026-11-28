@@ -10,7 +10,7 @@ import {
 import { loginUser } from "./auth.service";
 import { acceptInvitation } from "./invitation.service";
 import { requestPasswordReset, resetPassword, verifyPasswordResetOtp } from "./password-reset.service";
-import { isPasswordResetEmailConfigured } from "./password-reset.mailer";
+import { isTransactionalEmailConfigured } from "./password-reset.mailer";
 
 const resetRequestsByIp = new Map<string, { count: number; expiresAt: number }>();
 const resetRequestsByIpAndRoute = new Map<string, { count: number; expiresAt: number }>();
@@ -112,7 +112,7 @@ export async function forgotPassword(
     }
 
     res.setHeader("Cache-Control", "no-store");
-    if (!isPasswordResetEmailConfigured()) {
+    if (!isTransactionalEmailConfigured()) {
       res.status(503).json({
         success: false,
         code: "PASSWORD_RESET_EMAIL_NOT_CONFIGURED",

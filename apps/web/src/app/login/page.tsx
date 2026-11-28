@@ -123,6 +123,7 @@ export default function LoginPage() {
               <span>Your account is protected by your workspace access.</span>
             </div>
             <p className="auth-help">Need access? Contact your workspace administrator.</p>
+            <p className="auth-help">New company? <Link href="/create-workspace">Create a workspace</Link></p>
           </div>
         </section>
       </div>

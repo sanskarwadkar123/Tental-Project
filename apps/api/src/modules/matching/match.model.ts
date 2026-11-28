@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type MatchStatus =
   | "Suggested"
@@ -80,6 +81,7 @@ matchSchema.index(
 
 matchSchema.index({ matchScore: -1 });
 
+matchSchema.plugin(workspaceScopedPlugin);
 const Match = models.Match || model<IMatch>("Match", matchSchema);
 
 export default Match;

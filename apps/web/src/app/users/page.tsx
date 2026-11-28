@@ -192,7 +192,7 @@ export default function UsersPage() {
                   setClientId("");
                 }}
                 options={[
-                  ...(user?.role === "Super Admin" ? [{ label: "Administrator", value: "Admin" }] : []),
+                  { label: "Administrator", value: "Admin" },
                   { label: "Manager", value: "Manager" },
                   { label: "Consultant", value: "Consultant" },
                   { label: "Analyst", value: "Analyst" },

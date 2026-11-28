@@ -1,4 +1,5 @@
 import { Schema, model, models } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type SiteVisitStatus =
   | "Scheduled"
@@ -105,6 +106,7 @@ const siteVisitSchema = new Schema<ISiteVisit>(
 siteVisitSchema.index({ visitDate: 1, startTime: 1 });
 siteVisitSchema.index({ property: 1, visitDate: 1 });
 
+siteVisitSchema.plugin(workspaceScopedPlugin);
 const SiteVisit =
   models.SiteVisit || model<ISiteVisit>("SiteVisit", siteVisitSchema);
 

@@ -3,12 +3,8 @@ import jwt, { type SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env";
 import User from "./user.model";
-
-interface RegisterInput {
-  name: string;
-  email: string;
-  password: string;
-}
+import Workspace from "../workspaces/workspace.model";
+import { LEGACY_WORKSPACE_ID, LEGACY_WORKSPACE_NAME } from "../workspaces/workspace-context";
 
 interface LoginInput {
   email: string;
@@ -23,44 +19,6 @@ function generateAccessToken(userId: string, tokenVersion = 0): string {
       expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
     }
   );
-}
-
-export async function registerUser(input: RegisterInput) {
-  const existingUser = await User.findOne({
-    email: input.email,
-  });
-
-  if (existingUser) {
-    return {
-      success: false as const,
-      message: "An account with this email already exists.",
-    };
-  }
-
-  const passwordHash = await bcrypt.hash(input.password, 12);
-
-  const user = await User.create({
-    name: input.name,
-    email: input.email,
-    passwordHash,
-    role: "Tenant",
-    status: "Active",
-  });
-
-  const accessToken = generateAccessToken(user.id, user.tokenVersion);
-
-  return {
-    success: true as const,
-    message: "Account registered successfully.",
-    accessToken,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      status: user.status,
-    },
-  };
 }
 
 export async function loginUser(input: LoginInput) {
@@ -85,6 +43,12 @@ export async function loginUser(input: LoginInput) {
     return null;
   }
 
+  const workspaceId = user.workspaceId?.toString() ?? LEGACY_WORKSPACE_ID;
+  const workspace = await Workspace.findById(workspaceId).select("name slug status");
+  if ((workspace && workspace.status !== "Active") || (!workspace && workspaceId !== LEGACY_WORKSPACE_ID)) {
+    return null;
+  }
+
   user.lastLoginAt = new Date();
   await user.save();
 
@@ -100,6 +64,9 @@ export async function loginUser(input: LoginInput) {
       email: user.email,
       role: user.role,
       status: user.status,
+      workspaceId,
+      workspaceName: workspace?.name ?? LEGACY_WORKSPACE_NAME,
+      workspaceSlug: workspace?.slug ?? "tenant-workspace",
     },
   };
 }

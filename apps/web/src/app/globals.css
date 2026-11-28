@@ -2581,6 +2581,8 @@ body,.app-shell,.main-area { background:#f6f2e9; color:#302b22; }
 .auth-card h1,.auth-card h2,.auth-title { color:#302b22; }
 .auth-subtitle,.auth-card p { color:#746c5e; }
 .auth-back-link,.auth-link { color:#8b6728; }
+.auth-help a { color:#8b6728; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.workspace-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .auth-password-toggle { color:#776746; }
 .auth-success { background:#eef0e3; color:#4c5a37; border-color:#d9dfc8; }
 .auth-error { background:#fff3ea; color:#814d30; border-color:#ebd1bd; }

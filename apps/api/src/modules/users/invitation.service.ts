@@ -6,6 +6,11 @@ import { env } from "../../config/env";
 import Client from "../clients/client.model";
 import User, { type UserRole } from "./user.model";
 import Invitation from "./invitation.model";
+import {
+  LEGACY_WORKSPACE_ID,
+  runWithWorkspace,
+  runWithoutWorkspace,
+} from "../workspaces/workspace-context";
 
 // ============================================
 // CREATE INVITATION
@@ -30,7 +35,7 @@ export async function createInvitation(input: CreateInvitationInput) {
   }
   if (client?.tenantUser) throw new Error("This client already has a linked tenant account.");
 
-  const existingUser = await User.findOne({ email: input.email });
+  const existingUser = await runWithoutWorkspace(async () => await User.findOne({ email: input.email }));
 
   if (existingUser) {
     throw new Error("An account with this email already exists.");
@@ -125,126 +130,130 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
     };
   }
 
-  // Ensure that this email does not already have an account.
-  const existingUser = await User.findOne({
-    email: invitation.email,
-  });
+  const workspaceId = invitation.workspaceId?.toString() ?? LEGACY_WORKSPACE_ID;
+  return runWithWorkspace(workspaceId, async () => {
 
-  if (existingUser) {
-    return {
-      success: false as const,
-      message: "An account with this email already exists.",
-    };
-  }
+    // Ensure that this email does not already have an account.
+    const existingUser = await runWithoutWorkspace(async () => await User.findOne({
+      email: invitation.email,
+    }));
 
-  const role = invitation.role ?? "Tenant";
-  if (role === "Tenant") {
-    const client = invitation.client ? await Client.findById(invitation.client) : null;
-    if (!client || client.tenantUser) {
+    if (existingUser) {
       return {
         success: false as const,
-        message: "This client cannot be linked to a tenant account.",
+        message: "An account with this email already exists.",
       };
     }
-  }
 
-  // Atomically claim the invitation to prevent reuse.
-  const claimedInvitation = await Invitation.findOneAndUpdate(
-    {
-      _id: invitation._id,
-      acceptedAt: null,
-      expiresAt: { $gt: now },
-    },
-    {
-      $set: { acceptedAt: now },
-    },
-    {
-      new: true,
-    }
-  );
-
-  if (!claimedInvitation) {
-    return {
-      success: false as const,
-      message: "Invitation is invalid, expired, or already used.",
-    };
-  }
-
-  let createdUserId: string | undefined;
-
-  try {
-    // Hash the tenant's password.
-    const passwordHash = await bcrypt.hash(input.password, 12);
-
-    // Create a Tenant account using the invitation's email.
-    const user = await User.create({
-      name: input.name,
-      email: invitation.email,
-      passwordHash,
-      role,
-      status: "Active",
-    });
-
-    createdUserId = user.id;
-
-    // Link the newly created user to the client.
+    const role = invitation.role ?? "Tenant";
     if (role === "Tenant") {
-      const linkedClient = await Client.findOneAndUpdate(
+      const client = invitation.client ? await Client.findById(invitation.client) : null;
+      if (!client || client.tenantUser) {
+        return {
+          success: false as const,
+          message: "This client cannot be linked to a tenant account.",
+        };
+      }
+    }
+
+    // Atomically claim the invitation to prevent reuse.
+    const claimedInvitation = await Invitation.findOneAndUpdate(
+      {
+        _id: invitation._id,
+        acceptedAt: null,
+        expiresAt: { $gt: now },
+      },
+      {
+        $set: { acceptedAt: now },
+      },
+      {
+        new: true,
+      }
+    );
+
+    if (!claimedInvitation) {
+      return {
+        success: false as const,
+        message: "Invitation is invalid, expired, or already used.",
+      };
+    }
+
+    let createdUserId: string | undefined;
+
+    try {
+      // Hash the tenant's password.
+      const passwordHash = await bcrypt.hash(input.password, 12);
+
+      // Create a Tenant account using the invitation's email.
+      const user = await User.create({
+        name: input.name,
+        email: invitation.email,
+        passwordHash,
+        role,
+        status: "Active",
+      });
+
+      createdUserId = user.id;
+
+      // Link the newly created user to the client.
+      if (role === "Tenant") {
+        const linkedClient = await Client.findOneAndUpdate(
+          {
+            _id: invitation.client,
+            tenantUser: { $in: [null] },
+          },
+          {
+            $set: { tenantUser: user._id },
+          },
+          {
+            new: true,
+          }
+        );
+
+        if (!linkedClient) {
+          throw new Error("Client could not be linked to the tenant account.");
+        }
+      }
+
+      // Generate JWT access token.
+      const accessToken = jwt.sign(
+        { sub: user.id, ver: user.tokenVersion },
+        env.jwtSecret,
         {
-          _id: invitation.client,
-          tenantUser: { $in: [null] },
-        },
-        {
-          $set: { tenantUser: user._id },
-        },
-        {
-          new: true,
+          expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
         }
       );
 
-      if (!linkedClient) {
-        throw new Error("Client could not be linked to the tenant account.");
+      return {
+        success: true as const,
+        message: "Invitation accepted and account created successfully.",
+        accessToken,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          status: user.status,
+        },
+      };
+    } catch (error) {
+      // Remove partially created account if linking fails.
+      if (createdUserId) {
+        await User.findByIdAndDelete(createdUserId);
       }
+
+      // Restore invitation availability after a failed attempt.
+      await Invitation.updateOne(
+        {
+          _id: claimedInvitation._id,
+          acceptedAt: now,
+        },
+        {
+          $set: { acceptedAt: null },
+        }
+      );
+
+      throw error;
     }
-
-    // Generate JWT access token.
-    const accessToken = jwt.sign(
-      { sub: user.id, ver: user.tokenVersion },
-      env.jwtSecret,
-      {
-        expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
-      }
-    );
-
-    return {
-      success: true as const,
-      message: "Invitation accepted and account created successfully.",
-      accessToken,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        status: user.status,
-      },
-    };
-  } catch (error) {
-    // Remove partially created account if linking fails.
-    if (createdUserId) {
-      await User.findByIdAndDelete(createdUserId);
-    }
-
-    // Restore invitation availability after a failed attempt.
-    await Invitation.updateOne(
-      {
-        _id: claimedInvitation._id,
-        acceptedAt: now,
-      },
-      {
-        $set: { acceptedAt: null },
-      }
-    );
-
-    throw error;
-  }
+  });
 }

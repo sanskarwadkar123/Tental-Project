@@ -21,6 +21,9 @@ export interface AuthUser {
   name: string;
   email: string;
   role: string;
+  workspaceId?: string;
+  workspaceName?: string;
+  workspaceSlug?: string;
 }
 
 interface AuthContextValue {
@@ -39,7 +42,7 @@ interface LoginResponse {
 
 interface CurrentUserResponse {
   success: boolean;
-  user?: { id: string; role: string };
+  user?: { id: string; role: string; workspaceId?: string; workspaceName?: string; workspaceSlug?: string };
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -82,12 +85,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           !result.success ||
           !result.user ||
           result.user.id !== parsedUser.id ||
-          result.user.role !== parsedUser.role
+          result.user.role !== parsedUser.role ||
+          (parsedUser.workspaceId && result.user.workspaceId !== parsedUser.workspaceId)
         ) {
           clearAccessToken();
           window.sessionStorage.removeItem("tenant-workspace.user");
         } else {
-          setUser(parsedUser);
+          const refreshedUser = { ...parsedUser, ...result.user };
+          window.sessionStorage.setItem("tenant-workspace.user", JSON.stringify(refreshedUser));
+          setUser(refreshedUser);
         }
       } catch {
         clearAccessToken();

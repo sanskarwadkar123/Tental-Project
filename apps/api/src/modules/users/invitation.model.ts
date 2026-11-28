@@ -1,8 +1,10 @@
 
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 import type { UserRole } from "./user.model";
 
 export interface IInvitation {
+  workspaceId: Types.ObjectId;
   email: string;
   role: UserRole;
   client?: Types.ObjectId;
@@ -64,6 +66,7 @@ const invitationSchema = new Schema<IInvitation>(
 
 invitationSchema.index({ email: 1, acceptedAt: 1 });
 
+invitationSchema.plugin(workspaceScopedPlugin);
 const Invitation =
   models.Invitation ||
   model<IInvitation>("Invitation", invitationSchema);

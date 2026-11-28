@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
 
 export type LeaseStatus =
   | "Draft"
@@ -142,6 +143,7 @@ const leaseSchema = new Schema<ILease>(
 leaseSchema.index({ client: 1, createdAt: -1 });
 leaseSchema.index({ status: 1, endDate: 1 });
 
+leaseSchema.plugin(workspaceScopedPlugin);
 const Lease = models.Lease || model<ILease>("Lease", leaseSchema);
 
 export default Lease;

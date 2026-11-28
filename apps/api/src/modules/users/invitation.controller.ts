@@ -53,10 +53,10 @@ export async function sendInvitation(
       return;
     }
 
-    if (parsed.data.role === "Super Admin" || (parsed.data.role === "Admin" && req.user.role !== "Super Admin")) {
+    if (parsed.data.role === "Super Admin") {
       res.status(403).json({
         success: false,
-        message: "You cannot invite an account with that administrator role.",
+        message: "A workspace cannot create another platform-level administrator.",
       });
       return;
     }
