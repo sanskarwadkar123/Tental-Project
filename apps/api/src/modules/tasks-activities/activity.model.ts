@@ -86,8 +86,9 @@ const activitySchema = new Schema<IActivity>(
   }
 );
 
-activitySchema.index({ activityDate: -1 });
-activitySchema.index({ relatedTo: 1, relatedId: 1 });
+activitySchema.index({ workspaceId: 1, activityDate: -1 });
+activitySchema.index({ workspaceId: 1, relatedTo: 1, relatedId: 1 });
+activitySchema.index({ workspaceId: 1, task: 1 });
 
 activitySchema.plugin(workspaceScopedPlugin);
 const Activity =

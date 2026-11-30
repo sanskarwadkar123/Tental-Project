@@ -67,7 +67,6 @@ const leaseSchema = new Schema<ILease>(
       required: true,
       trim: true,
       uppercase: true,
-      unique: true,
       index: true,
     },
     negotiation: {
@@ -140,8 +139,9 @@ const leaseSchema = new Schema<ILease>(
   }
 );
 
-leaseSchema.index({ client: 1, createdAt: -1 });
-leaseSchema.index({ status: 1, endDate: 1 });
+leaseSchema.index({ workspaceId: 1, leaseNumber: 1 }, { unique: true });
+leaseSchema.index({ workspaceId: 1, client: 1, createdAt: -1 });
+leaseSchema.index({ workspaceId: 1, status: 1, endDate: 1 });
 
 leaseSchema.plugin(workspaceScopedPlugin);
 const Lease = models.Lease || model<ILease>("Lease", leaseSchema);

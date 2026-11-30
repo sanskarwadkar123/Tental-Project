@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Eye, EyeOff, UserRoundPlus } from "lucide-react";
 
@@ -26,8 +26,14 @@ export default function AcceptInvitationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState("");
+  const invitationCheckStarted = useRef(false);
 
   useEffect(() => {
+    // React StrictMode replays effects in development. The URL token is removed
+    // below, so guard the effect before reading the query or starting a request.
+    if (invitationCheckStarted.current) return;
+    invitationCheckStarted.current = true;
+
     const invitationToken = new URLSearchParams(window.location.search).get("token") || "";
     setToken(invitationToken);
     window.history.replaceState(window.history.state, "", window.location.pathname);

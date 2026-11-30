@@ -98,9 +98,9 @@ const documentSchema = new Schema<IDocument>(
   }
 );
 
-documentSchema.index({ category: 1 });
-documentSchema.index({ relatedTo: 1, relatedId: 1 });
-documentSchema.index({ createdAt: -1 });
+documentSchema.index({ workspaceId: 1, category: 1 });
+documentSchema.index({ workspaceId: 1, relatedTo: 1, relatedId: 1 });
+documentSchema.index({ workspaceId: 1, createdAt: -1 });
 
 documentSchema.plugin(workspaceScopedPlugin);
 const DocumentModel =

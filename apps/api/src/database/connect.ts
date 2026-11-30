@@ -3,6 +3,48 @@ import { env } from "../config/env";
 import Workspace from "../modules/workspaces/workspace.model";
 import { LEGACY_WORKSPACE_ID, LEGACY_WORKSPACE_NAME } from "../modules/workspaces/workspace-context";
 import Client from "../modules/clients/client.model";
+import Proposal from "../modules/proposals/proposal.model";
+import Negotiation from "../modules/negotiations/negotiation.model";
+import Lease from "../modules/leases/lease.model";
+import Requirement from "../modules/requirements/requirement.model";
+import SiteVisit from "../modules/site-visits/site-visit.model";
+import FinancialAnalysis from "../modules/financial-analysis/financial-analysis.model";
+import Match from "../modules/matching/match.model";
+import DocumentModel from "../modules/documents/document.model";
+import Task from "../modules/tasks-activities/task.model";
+import Activity from "../modules/tasks-activities/activity.model";
+
+const workspaceIndexedModels = [
+  Proposal,
+  Negotiation,
+  Lease,
+  Requirement,
+  SiteVisit,
+  FinancialAnalysis,
+  Match,
+  DocumentModel,
+  Task,
+  Activity,
+];
+
+async function migrateWorkspaceScopedUniqueIndex(
+  collection: mongoose.Collection,
+  field: string,
+): Promise<void> {
+  await collection.createIndex(
+    { workspaceId: 1, [field]: 1 },
+    { unique: true, name: `workspaceId_1_${field}_1` },
+  );
+  const indexes = await collection.indexes();
+  const legacyGlobalIndex = indexes.find(index =>
+    index.unique === true &&
+    Object.keys(index.key).length === 1 &&
+    index.key[field] === 1,
+  );
+  if (legacyGlobalIndex?.name) {
+    await collection.dropIndex(legacyGlobalIndex.name);
+  }
+}
 
 export async function connectDatabase(): Promise<void> {
   if (!env.mongoUri) {
@@ -21,18 +63,12 @@ export async function connectDatabase(): Promise<void> {
     },
     { upsert: true },
   );
-  await Client.collection.createIndex(
-    { workspaceId: 1, email: 1 },
-    { unique: true, name: "workspaceId_1_email_1" },
-  );
-  const clientIndexes = await Client.collection.indexes();
-  const globalEmailIndex = clientIndexes.find(index =>
-    index.unique === true &&
-    Object.keys(index.key).length === 1 &&
-    index.key.email === 1,
-  );
-  if (globalEmailIndex?.name) {
-    await Client.collection.dropIndex(globalEmailIndex.name);
-  }
+  await Promise.all([
+    migrateWorkspaceScopedUniqueIndex(Client.collection, "email"),
+    migrateWorkspaceScopedUniqueIndex(Proposal.collection, "proposalNumber"),
+    migrateWorkspaceScopedUniqueIndex(Negotiation.collection, "negotiationNumber"),
+    migrateWorkspaceScopedUniqueIndex(Lease.collection, "leaseNumber"),
+  ]);
+  await Promise.all(workspaceIndexedModels.map(model => model.createIndexes()));
   console.log("MongoDB connected.");
 }

@@ -44,7 +44,6 @@ const proposalSchema = new Schema<IProposal>(
       required: true,
       trim: true,
       uppercase: true,
-      unique: true,
       index: true,
     },
     client: {
@@ -143,8 +142,9 @@ const proposalSchema = new Schema<IProposal>(
   }
 );
 
-proposalSchema.index({ client: 1, createdAt: -1 });
-proposalSchema.index({ engagement: 1, status: 1 });
+proposalSchema.index({ workspaceId: 1, proposalNumber: 1 }, { unique: true });
+proposalSchema.index({ workspaceId: 1, client: 1, createdAt: -1 });
+proposalSchema.index({ workspaceId: 1, engagement: 1, status: 1 });
 
 proposalSchema.plugin(workspaceScopedPlugin);
 const Proposal =

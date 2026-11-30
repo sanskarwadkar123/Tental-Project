@@ -131,8 +131,8 @@ const financialAnalysisSchema = new Schema<IFinancialAnalysis>(
   }
 );
 
-financialAnalysisSchema.index({ client: 1, createdAt: -1 });
-financialAnalysisSchema.index({ engagement: 1, status: 1 });
+financialAnalysisSchema.index({ workspaceId: 1, client: 1, createdAt: -1 });
+financialAnalysisSchema.index({ workspaceId: 1, engagement: 1, status: 1 });
 
 financialAnalysisSchema.plugin(workspaceScopedPlugin);
 const FinancialAnalysis =

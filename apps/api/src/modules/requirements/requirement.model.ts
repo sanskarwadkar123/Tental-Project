@@ -110,7 +110,8 @@ const requirementSchema = new Schema<IRequirement>(
   }
 );
 
-requirementSchema.index({ client: 1, engagement: 1 });
+requirementSchema.index({ workspaceId: 1, client: 1, engagement: 1 });
+requirementSchema.index({ workspaceId: 1, status: 1 });
 
 requirementSchema.plugin(workspaceScopedPlugin);
 const Requirement =

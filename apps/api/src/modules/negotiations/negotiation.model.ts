@@ -102,7 +102,6 @@ const negotiationSchema = new Schema<INegotiation>(
       required: true,
       trim: true,
       uppercase: true,
-      unique: true,
       index: true,
     },
     client: {
@@ -160,8 +159,9 @@ const negotiationSchema = new Schema<INegotiation>(
   }
 );
 
-negotiationSchema.index({ client: 1, createdAt: -1 });
-negotiationSchema.index({ engagement: 1, status: 1 });
+negotiationSchema.index({ workspaceId: 1, negotiationNumber: 1 }, { unique: true });
+negotiationSchema.index({ workspaceId: 1, client: 1, createdAt: -1 });
+negotiationSchema.index({ workspaceId: 1, engagement: 1, status: 1 });
 
 negotiationSchema.plugin(workspaceScopedPlugin);
 const Negotiation =

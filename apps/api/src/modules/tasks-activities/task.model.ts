@@ -74,9 +74,9 @@ const taskSchema = new Schema<ITask>(
   }
 );
 
-taskSchema.index({ status: 1, dueDate: 1 });
-taskSchema.index({ assignedTo: 1, status: 1 });
-taskSchema.index({ relatedTo: 1, relatedId: 1 });
+taskSchema.index({ workspaceId: 1, status: 1, dueDate: 1 });
+taskSchema.index({ workspaceId: 1, assignedTo: 1, status: 1 });
+taskSchema.index({ workspaceId: 1, relatedTo: 1, relatedId: 1 });
 
 taskSchema.plugin(workspaceScopedPlugin);
 const Task = models.Task || model<ITask>("Task", taskSchema);

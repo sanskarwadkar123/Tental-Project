@@ -54,13 +54,15 @@ The database-backed integration suites intentionally require a database name end
 $env:MONGODB_URI = "mongodb://127.0.0.1:27017/tenant_representation_test"
 npm run test:documents --workspace=@tenant-platform/api
 npm run test:workspaces --workspace=@tenant-platform/api
+npm run test:security --workspace=@tenant-platform/api
+npm run test:components --workspace=@tenant-platform/web
 ```
 
-**Warning:** these suites drop the database named by `MONGODB_URI` when they finish. Use a disposable database whose name ends in `_test`; never point them at production or your normal development database.
+The API integration suites (`test:documents`, `test:workspaces`, and `test:security`) drop the database named by `MONGODB_URI` when they finish. Use a disposable database whose name ends in `_test`; never point them at production or your normal development database. `test:components` runs the invitation flow in a DOM test environment and does not need MongoDB.
 
 ## Current state and review focus
 
-The internal workspace UI and core tenant-representation workflows are implemented. Targeted local checks cover workspace creation and OTP activation, tenant data scoping, login, invitations, and password recovery; broader UI and end-to-end coverage remains. Real workspace signup email still requires a registered, Resend-verified sending domain. The app has not been deployed; the web app, Express API, and MongoDB need a deployment plan.
+The internal workspace UI and core tenant-representation workflows are implemented. Targeted checks cover cross-workspace isolation for the main business resources, workspace-prefixed compound indexes, tenant-scoped unique identifiers, report access roles, task/activity edge cases, onboarding and password-recovery endpoints, and invitation acceptance under React StrictMode. Broader browser end-to-end coverage remains. Real workspace signup email still requires a registered, Resend-verified sending domain. The app has not been deployed; the web app, Express API, and MongoDB need a deployment plan.
 
 I would especially value review feedback on:
 

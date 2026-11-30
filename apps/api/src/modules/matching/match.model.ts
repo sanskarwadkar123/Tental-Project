@@ -79,7 +79,8 @@ matchSchema.index(
   { unique: true }
 );
 
-matchSchema.index({ matchScore: -1 });
+matchSchema.index({ workspaceId: 1, requirement: 1, status: 1 });
+matchSchema.index({ workspaceId: 1, matchScore: -1 });
 
 matchSchema.plugin(workspaceScopedPlugin);
 const Match = models.Match || model<IMatch>("Match", matchSchema);

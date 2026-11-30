@@ -103,8 +103,8 @@ const siteVisitSchema = new Schema<ISiteVisit>(
   }
 );
 
-siteVisitSchema.index({ visitDate: 1, startTime: 1 });
-siteVisitSchema.index({ property: 1, visitDate: 1 });
+siteVisitSchema.index({ workspaceId: 1, visitDate: 1, startTime: 1 });
+siteVisitSchema.index({ workspaceId: 1, property: 1, visitDate: 1 });
 
 siteVisitSchema.plugin(workspaceScopedPlugin);
 const SiteVisit =
