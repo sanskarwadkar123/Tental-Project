@@ -22,3 +22,5 @@
 @media(max-width:500px){.modes{gap:6px}.shop .modes button{font-size:13px;padding:10px}.tray{font-size:13px;padding:8px}.scroll th,.scroll td{font-size:14px;padding:10px}.map{height:275px}}
 
 @media(max-width:500px){.shop .modes button{flex-wrap:nowrap}.shop .modes svg{display:none}.shop .modes button{padding-inline:7px}.shop .action{gap:6px}.scroll th:first-child{min-width:80px}.scroll th,.scroll td{min-width:102px;padding:8px}}
+
+@media(max-width:500px){.shop .fields label{flex-basis:100%}.shop .fields select{width:100%}}

@@ -36,8 +36,16 @@ export default function OfficeMap({counts,select}:{counts:string;select:(city:st
         L.marker(pos,{title:city,icon:L.divIcon({className:css.pin,html:label,iconSize:[110,34],iconAnchor:[55,17]})})
           .addTo(map).on("click",()=>select(city));
       }
-      if(bounds.isValid())map.fitBounds(bounds,{padding:[65,42],maxZoom:11});
-      else map.setView([21,79],4);
+      const fit=()=>{
+        if(disposed)return;
+        map.invalidateSize({animate:false});
+        if(bounds.isValid())map.fitBounds(bounds,{padding:[65,56],maxZoom:11,animate:false});
+        else map.setView([21,79],4);
+      };
+      fit();
+      const observer=new ResizeObserver(fit);
+      observer.observe(ref.current);
+      cleanup=()=>{observer.disconnect();map.remove();};
     }).catch(()=>{if(!disposed)setFailed(true);});
     return ()=>{disposed=true;cleanup();};
   },[counts,select]);
