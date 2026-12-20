@@ -38,8 +38,8 @@ export default function Offices(){
         <h1>Find room for <em>your team.</em></h1>
         <p>Explore offices for rent, from furnished suites to full floors. Sign in to see available spaces and monthly prices.</p>
         <ul>
-          <li><Search/> Search by city, area and budget</li>
-          <li><Bookmark/> Save favourites and plan visits</li>
+          <li><Search/> Explore featured offices on the map</li>
+          <li><Bookmark/> Compare rents and get personalised picks</li>
           <li><MessagesSquare/> Negotiate rent directly with landlords</li>
         </ul>
       </section>

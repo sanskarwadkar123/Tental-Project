@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { request, type Listing } from "./data";
+import Shop from "./shop";
 import Photo from "./photo";
 
 const initial = { city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
@@ -108,6 +109,42 @@ export default function Listings() {
     setMessage("");
     window.scrollTo({ top: 0 });
   }
+  const card=(row:Listing,extra?:React.ReactNode)=><article key={row._id}>
+      {extra}
+      {row.photos?.length ? <Link href={"/listings/"+row._id}><Photo id={row._id} photo={row.photos[0]._id} alt={row.title} small/></Link> : market ? <div className={styles.noPhoto}><Building2 size={42}/> {row.city}</div> : null}
+      <div className={styles.heading}>
+        <small><MapPin size={15}/>{[row.locality,row.city].filter(Boolean).join(", ")}</small>
+        <span data-state={row.status}>{client ? "Available" : row.status}</span>
+      </div>
+      <h2>{row.title}</h2>
+      <p>{row.area.toLocaleString("en-IN")} sq ft · ₹{row.rent.toLocaleString("en-IN")} / month</p>
+      <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
+      {owner && row.status !== "Withdrawn" && <footer>
+        <button disabled={busy || !!editor} onClick={() => openEditor(row)}>Edit property</button>
+        <button className={styles.secondary} disabled={busy || !!editor} onClick={() => {
+          if (window.confirm("Withdraw "+row.title+"? Clients will no longer see it. This cannot be undone. Existing enquiries will be retained. Scheduled listing visits will be cancelled.")) {
+            void save("/"+row._id+"/withdraw","POST","Property withdrawn.",{version:row.__v});
+          }
+        }}>Withdraw</button>
+      </footer>}
+      {admin && row.owner && <p>Landlord · {row.owner.name}<br/>{row.owner.email}</p>}
+      {admin && row.status === "Pending" && <footer>
+        <button disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing approved.",{status:"Approved",version:row.__v})}>Approve</button>
+        <button className={styles.secondary} disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing rejected.",{status:"Rejected",version:row.__v})}>Reject</button>
+      </footer>}
+      {admin && !!row.enquiries?.length && <details open={filter === "With enquiries"}>
+        <summary>Client enquiries ({row.enquiries.length})</summary>
+        {row.enquiries.map(contact => <p key={contact.email}>{contact.name}<br/><a href={"mailto:"+contact.email}>{contact.email}</a></p>)}
+      </details>}
+      {client && <footer style={{marginBottom:12}}>
+        <Link href={"/rent-chat?office="+row._id} className={styles.chatLink}>Negotiate rent</Link>
+        <button className={styles.secondary} disabled={busy} aria-pressed={!!row.saved} onClick={()=>save("/"+row._id+"/saved","PUT",row.saved?"Removed from saved offices.":"Office saved.",{saved:!row.saved})}>{row.saved?"Unsave":"Save office"}</button>
+      </footer>}
+      {market && !row.enquired && <small>Enquiries share your name and email with Ricozz.</small>}
+      {client && <button disabled={busy || row.enquired} onClick={() => save("/"+row._id+"/enquiries","POST","Enquiry sent to Ricozz.")}>
+        {row.enquired ? "Enquiry sent" : "Send enquiry"}
+      </button>}
+    </article>;
   return <main className={styles.page} data-market={market}>
     <header>
       <strong><Building2 size={21}/> RICOZZ</strong>
@@ -119,12 +156,12 @@ export default function Listings() {
     </header>
     <div className={styles.heading}>
       <div>
-        <small>{owner ? "Landlord" : client ? "Corporate customer" : "Admin"} dashboard · {user.name}</small>
+        <small>{owner ? "Landlord" : client ? "Corporate customer" : "Admin"} · {user.name}</small>
         <h1>{owner ? "My properties" : client ? "Find your next office" : "Listing reviews"}</h1>
       </div>
       {owner && !editor && <button disabled={busy} onClick={() => openEditor("new")}><Plus size={18}/>Add property</button>}
     </div>
-    <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>
+    {!market && <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>}
     {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -169,42 +206,10 @@ export default function Listings() {
       {invalidRange && <p role="alert">The minimum cannot exceed the maximum.</p>}
     </details>
     <nav aria-label="Filter properties">{tabs.map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab} · {count(tab)}</button>)}</nav>
-    {client && <p>Sending an enquiry shares your name and email with Ricozz.</p>}
+    {client && !market && <p>Sending an enquiry shares your name and email with Ricozz.</p>}
     <p role="status">{busy ? "Updating listings…" : message}</p>
     {!busy && !visible.length && <p>{!rows.length && owner ? "Add your first property to submit it for review." : "No properties match this view."}</p>}
-    <section>{visible.map(row => <article key={row._id}>
-      {row.photos?.length ? <Link href={"/listings/"+row._id}><Photo id={row._id} photo={row.photos[0]._id} alt={row.title} small/></Link> : null}
-      <div className={styles.heading}>
-        <small><MapPin size={15}/>{[row.locality,row.city].filter(Boolean).join(", ")}</small>
-        <span data-state={row.status}>{client ? "Available" : row.status}</span>
-      </div>
-      <h2>{row.title}</h2>
-      <p>{row.area.toLocaleString("en-IN")} sq ft · ₹{row.rent.toLocaleString("en-IN")} / month</p>
-      <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
-      {owner && row.status !== "Withdrawn" && <footer>
-        <button disabled={busy || !!editor} onClick={() => openEditor(row)}>Edit property</button>
-        <button className={styles.secondary} disabled={busy || !!editor} onClick={() => {
-          if (window.confirm("Withdraw "+row.title+"? Clients will no longer see it. This cannot be undone. Existing enquiries will be retained. Scheduled listing visits will be cancelled.")) {
-            void save("/"+row._id+"/withdraw","POST","Property withdrawn.",{version:row.__v});
-          }
-        }}>Withdraw</button>
-      </footer>}
-      {admin && row.owner && <p>Landlord · {row.owner.name}<br/>{row.owner.email}</p>}
-      {admin && row.status === "Pending" && <footer>
-        <button disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing approved.",{status:"Approved",version:row.__v})}>Approve</button>
-        <button className={styles.secondary} disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing rejected.",{status:"Rejected",version:row.__v})}>Reject</button>
-      </footer>}
-      {admin && !!row.enquiries?.length && <details open={filter === "With enquiries"}>
-        <summary>Client enquiries ({row.enquiries.length})</summary>
-        {row.enquiries.map(contact => <p key={contact.email}>{contact.name}<br/><a href={"mailto:"+contact.email}>{contact.email}</a></p>)}
-      </details>}
-      {client && <footer style={{marginBottom:12}}>
-        <Link href={"/rent-chat?office="+row._id} className={styles.chatLink}>Negotiate rent</Link>
-        <button className={styles.secondary} disabled={busy} aria-pressed={!!row.saved} onClick={()=>save("/"+row._id+"/saved","PUT",row.saved?"Removed from saved offices.":"Office saved.",{saved:!row.saved})}>{row.saved?"Unsave":"Save office"}</button>
-      </footer>}
-      {client && <button disabled={busy || row.enquired} onClick={() => save("/"+row._id+"/enquiries","POST","Enquiry sent to Ricozz.")}>
-        {row.enquired ? "Enquiry sent" : "Send enquiry"}
-      </button>}
-    </article>)}</section>
+    {market && client ? <Shop key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
+      <section>{visible.map(x=>card(x))}</section>}
   </main>;
 }

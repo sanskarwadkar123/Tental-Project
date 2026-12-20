@@ -1,0 +1,24 @@
+.shop{min-width:0}
+.modes,.fields,.action,.tray{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.modes{margin:10px 0 20px;border-bottom:1px solid #cddbd4;padding-bottom:18px}
+.shop .modes button{background:white;border:1px solid #cddbd4;color:#13483c;flex:1;white-space:nowrap}
+.shop .modes button[aria-pressed=true],.shop .modes button:hover{background:#13483c;color:white}
+.action{margin-bottom:14px}
+.action span{background:#f7e8bf;color:#643f0a;padding:5px 10px;border-radius:25px;font-size:12px;font-weight:600}
+.action label{display:flex;gap:6px;align-items:center;margin-left:auto;cursor:pointer}
+.action label input{width:17px;height:17px;margin:0;accent-color:#13483c}
+.fields{margin:16px 0 24px;align-items:end}
+.fields label{flex:1;min-width:min(200px,100%);max-width:100%}
+.tray{position:sticky;bottom:12px;border-radius:16px;background:#113f34;color:white;justify-content:space-between;max-width:600px;margin:16px auto;padding:12px 18px;z-index:2;box-shadow:0 5px 20px #0002}
+.scroll{overflow:auto;margin-bottom:18px;border:1px solid #d7ded9;border-radius:14px}
+.scroll table{width:100%;border-collapse:collapse;background:#fff}
+.scroll th,.scroll td{padding:15px;text-align:left;border-bottom:1px solid #d7ded9;min-width:145px;max-width:260px}
+.scroll th{background:#e8f1ec;color:#173b33}
+.scroll th:first-child{position:sticky;left:0;min-width:100px;width:17%}
+.scroll th button{margin-top:8px;padding:6px 12px;background:white}
+.map{height:360px;isolation:isolate;border-radius:18px;margin:14px 0}
+.map .pin div{background:#104338;color:white;font:bold 13px/32px system-ui;border-radius:20px;border:1px solid white;box-shadow:0 3px 10px #0003;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.map .pin:hover div{background:#996007}
+@media(max-width:500px){.modes{gap:6px}.shop .modes button{font-size:13px;padding:10px}.tray{font-size:13px;padding:8px}.scroll th,.scroll td{font-size:14px;padding:10px}.map{height:275px}}
+
+@media(max-width:500px){.shop .modes button{flex-wrap:nowrap}.shop .modes svg{display:none}.shop .modes button{padding-inline:7px}.shop .action{gap:6px}.scroll th:first-child{min-width:80px}.scroll th,.scroll td{min-width:102px;padding:8px}}
