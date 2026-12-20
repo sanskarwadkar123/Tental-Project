@@ -6,7 +6,7 @@ export type Listing = {
   __v: number;
   description?: string; locality?: string; furnishing?: string;
   photos?: { _id: string }[];
-  enquired?: boolean; owner?: Contact; enquiries?: Contact[];
+  saved?: boolean; enquired?: boolean; owner?: Contact; enquiries?: Contact[];
 };
 const api = process.env.NEXT_PUBLIC_API_URL;
 

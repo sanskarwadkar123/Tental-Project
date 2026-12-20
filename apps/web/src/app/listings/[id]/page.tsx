@@ -79,6 +79,7 @@ export default function PropertyDetails() {
           <p style={{whiteSpace:"pre-wrap"}}>{row.description || "No additional details provided."}</p>
           {row.owner && <p>Landlord · {row.owner.name} ({row.owner.email})</p>}
           {user?.role==="Tenant" && <>
+            <Link className={styles.chatLink} href={"/rent-chat?office="+id}>Negotiate rent</Link>
             <p>Share your name and email with Ricozz to discuss this office.</p>
             <button disabled={busy || row.enquired} onClick={()=>change(async()=>{await request(path+"/enquiries","POST");},"Enquiry sent to Ricozz.")}>{row.enquired ? "Enquiry sent" : "Send enquiry"}</button>
           </>}

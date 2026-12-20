@@ -9,6 +9,7 @@ const schema = new Schema({
   status: { type: String, enum: ["Pending", "Approved", "Rejected", "Withdrawn"], default: "Pending" },
   locality: String, description: String, furnishing: String,
   photos: [{ image: Buffer, thumbnail: Buffer }],
+  savedBy: [Schema.Types.ObjectId],
   contacted: [Schema.Types.ObjectId],
   enquiries: [{ type: Schema.Types.ObjectId, ref: "User" }],
 }, { timestamps: true });

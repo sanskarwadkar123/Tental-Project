@@ -65,9 +65,10 @@ export default function Listings() {
 
   if (!user || !(admin || owner || client)) return <p>Checking access…</p>;
   const editing = editor === "new" ? null : editor;
-  const tabs = client ? ["All", "Enquired", "Uncontacted"]
+  const tabs = client ? ["All", "Saved", "Enquired", "Uncontacted"]
     : ["All", "Pending", "Approved", "Rejected", "Withdrawn", ...(admin ? ["With enquiries"] : [])];
   function matches(row: Listing, tab: string) {
+    if (tab === "Saved") return !!row.saved;
     if (tab === "Enquired") return !!row.enquired;
     if (tab === "Uncontacted") return !row.enquired;
     if (tab === "With enquiries") return !!row.enquiries?.length;
@@ -90,7 +91,7 @@ export default function Listings() {
   if (filters.sort === "Lowest rent per sq ft") visible.sort((a,b) => a.rent/a.area-b.rent/b.area);
   const count = (tab: string) => rows.filter(row => matches(row, tab)).length;
   const stats = client
-    ? [["Available offices", rows.length], ["Enquiries sent", count("Enquired")], ["Cities", new Set(rows.map(row => row.city.toLowerCase())).size]]
+    ? [["Available offices", rows.length], ["Enquiries sent", count("Enquired")], ["Saved offices", count("Saved")]]
     : admin ? [["Awaiting review", count("Pending")], ["Published", count("Approved")], ["Client enquiries", rows.reduce((n,r) => n + (r.enquiries?.length || 0),0)]]
     : [["Published", count("Approved")], ["Under review", count("Pending")], ["Rejected", count("Rejected")]];
   function openEditor(value: Listing | "new") {
@@ -101,6 +102,7 @@ export default function Listings() {
   return <main className={styles.page}>
     <header>
       <strong><Building2 size={21}/> RICOZZ</strong>
+      {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
       {admin && <><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
       {client && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
@@ -108,8 +110,8 @@ export default function Listings() {
     </header>
     <div className={styles.heading}>
       <div>
-        <small>{owner ? "Landlord" : client ? "Client" : "Admin"} dashboard · {user.name}</small>
-        <h1>{owner ? "My properties" : client ? "Find an office" : "Listing reviews"}</h1>
+        <small>{owner ? "Landlord" : client ? "Corporate customer" : "Admin"} dashboard · {user.name}</small>
+        <h1>{owner ? "My properties" : client ? "Find your next office" : "Listing reviews"}</h1>
       </div>
       {owner && !editor && <button disabled={busy} onClick={() => openEditor("new")}><Plus size={18}/>Add property</button>}
     </div>
@@ -187,6 +189,10 @@ export default function Listings() {
         <summary>Client enquiries ({row.enquiries.length})</summary>
         {row.enquiries.map(contact => <p key={contact.email}>{contact.name}<br/><a href={"mailto:"+contact.email}>{contact.email}</a></p>)}
       </details>}
+      {client && <footer style={{marginBottom:12}}>
+        <Link href={"/rent-chat?office="+row._id} className={styles.chatLink}>Negotiate rent</Link>
+        <button className={styles.secondary} disabled={busy} aria-pressed={!!row.saved} onClick={()=>save("/"+row._id+"/saved","PUT",row.saved?"Removed from saved offices.":"Office saved.",{saved:!row.saved})}>{row.saved?"Unsave":"Save office"}</button>
+      </footer>}
       {client && <button disabled={busy || row.enquired} onClick={() => save("/"+row._id+"/enquiries","POST","Enquiry sent to Ricozz.")}>
         {row.enquired ? "Enquiry sent" : "Send enquiry"}
       </button>}

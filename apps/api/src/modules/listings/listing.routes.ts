@@ -1,3 +1,4 @@
+import chatRoutes from "./chat.routes";
 import { Router, type Request, type Response, type RequestHandler } from "express";
 import { Listing } from "./listing.model";
 import sharp from "sharp";
@@ -21,6 +22,7 @@ const withdraw = z.object({ version }).strict();
 const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) }).strict();
 const router = Router();
 router.use("/visits", visits);
+router.use("/chat", chatRoutes);
 const fields = "title city area rent status createdAt __v locality furnishing description photos._id";
 
 function handle(action: (req: Request, res: Response) => Promise<void>): RequestHandler {
@@ -49,9 +51,9 @@ router.get(["/", "/:id"], viewers, handle(async (req, res) => {
   }
   const query = Listing.find(scope).sort({ createdAt: -1 }).select(fields);
   if (role === "Tenant") {
-    const rows = await query.select("enquiries").lean();
-    send(rows.map(({ enquiries, ...row }) => ({
-      ...row, enquired: enquiries.some(value => String(value) === id),
+    const rows = await query.select("enquiries savedBy").lean();
+    send(rows.map(({ enquiries, savedBy, ...row }) => ({
+      ...row, saved: !!savedBy?.some(value => String(value) === id), enquired: enquiries.some(value => String(value) === id),
     })));
     return;
   }
@@ -213,5 +215,13 @@ router.post("/:id/enquiries", requireRoles("Tenant"), handle(async (req, res) =>
     return;
   }
   res.json({ success: true });
+}));
+router.put("/:id/saved", requireRoles("Tenant"), handle(async (req,res)=>{
+  const parsed=z.object({saved:z.boolean()}).strict().safeParse(req.body);
+  if(!parsed.success){res.status(400).json({message:"Choose save or remove."});return;}
+  const result=await Listing.updateOne({_id:req.params.id,status:"Approved"},
+    parsed.data.saved ? {$addToSet:{savedBy:req.user!.id}} : {$pull:{savedBy:req.user!.id}});
+  if(!result.matchedCount){res.status(404).json({message:"Listing unavailable."});return;}
+  res.json({success:true});
 }));
 export default router;
