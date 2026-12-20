@@ -15,6 +15,7 @@ export type UserStatus = "Active" | "Inactive";
 export interface IUser {
   name: string;
   email: string;
+  marketplace?: boolean;
   passwordHash: string;
   role: UserRole;
   status: UserStatus;
@@ -53,6 +54,7 @@ const userSchema = new Schema<IUser>(
       maxlength: 254,
       unique: true,
     },
+    marketplace: {type:Boolean, immutable:true},
     passwordHash: {
       type: String,
       required: true,

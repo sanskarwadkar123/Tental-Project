@@ -17,6 +17,9 @@ import { requireAuth } from "./auth.middleware";
 
 const router = Router();
 
+import { createCustomer } from "./customer";
+router.post("/customers", limitAuthRequests(6, 15 * 60 * 1000), createCustomer);
+
 // Public login
 router.post(
   "/login",

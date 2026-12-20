@@ -22,6 +22,7 @@ export default function Listings() {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(initial);
   const [reload, setReload] = useState(0);
+  const market = process.env.NEXT_PUBLIC_MARKETPLACE === "true";
   const owner = user?.role === "Landlord";
   const client = user?.role === "Tenant";
   const admin = user?.role === "Admin" || user?.role === "Super Admin";
@@ -29,6 +30,7 @@ export default function Listings() {
   useEffect(() => {
     if (!ready) return;
     if (!user) { window.location.replace("/login"); return; }
+    if (market && !client) { window.location.replace("/offices"); return; }
     if (!admin && !owner && !client) { window.location.replace("/"); return; }
     if (location.pathname !== dashboardPath(user.role)) {
       window.location.replace(dashboardPath(user.role));
@@ -41,7 +43,14 @@ export default function Listings() {
       .catch(error => { if (active) setMessage(error.message); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [ready, user, admin, owner, client, reload]);
+  }, [ready, user, admin, owner, client, reload, market]);
+
+  useEffect(() => {
+    if (!client || !market) return;
+    const refresh = () => { if (!document.hidden) setReload(n => n + 1); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [client,market]);
 
   async function save(path: string, method: string, note: string, body?: object, form?: HTMLFormElement) {
     setBusy(true);
@@ -99,13 +108,13 @@ export default function Listings() {
     setMessage("");
     window.scrollTo({ top: 0 });
   }
-  return <main className={styles.page}>
+  return <main className={styles.page} data-market={market}>
     <header>
       <strong><Building2 size={21}/> RICOZZ</strong>
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
       {admin && <><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
-      {client && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
+      {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
       <button className={styles.secondary} onClick={signOut}>Sign out</button>
     </header>
     <div className={styles.heading}>
@@ -141,7 +150,7 @@ export default function Listings() {
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditor(null)}>Cancel</button></footer>
     </form>}
     <div className={styles.tools}>
-      <label><Search size={18}/><input type="search" aria-label="Search properties" placeholder={admin ? "Property, city or landlord" : "Property or city"} value={search} onChange={e => setSearch(e.target.value)}/></label>
+      <label><Search size={18}/><input type="search" aria-label="Search properties" placeholder={admin ? "Property, city or landlord" : "Search office, locality or city"} value={search} onChange={e => setSearch(e.target.value)}/></label>
       <button className={styles.secondary} disabled={busy || !!editor} onClick={() => setReload(n => n+1)}><RefreshCw size={15}/>Refresh</button>
     </div>
     <details className={styles.filters}>

@@ -38,7 +38,7 @@ app.set("trust proxy", 1);
 // ============================================
 
 app.use(helmet());
-app.use(cors({ origin: env.clientOrigin, credentials: true }));
+app.use(cors({ origin: [env.clientOrigin, "https://ricozz-offices.vercel.app"], credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -85,7 +85,11 @@ app.use("/api/v1", requireAuth);
 app.use("/api/v1/listings", listingRoutes);
 // Landlords have no access to internal business modules.
 app.use("/api/v1", (req, res, next) => {
-  if (req.user?.role === "Landlord") {
+  if (req.user?.marketplace) {
+      res.status(403).json({message:"Customer access is limited to office listings and visits."});
+      return;
+    }
+    if (req.user?.role === "Landlord") {
     res.status(403).json({ success: false, message: "Landlord access is limited to listings." });
     return;
   }

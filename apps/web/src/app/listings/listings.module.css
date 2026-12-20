@@ -73,3 +73,11 @@
 
 .page a.chatLink{display:inline-flex;align-items:center;justify-content:center;background:#27352c;color:#fff;border-radius:10px;min-height:44px;padding:10px 16px;font-weight:600}
 .page a.chatLink:hover{background:#405641}
+
+.page[data-market=true] header{margin-bottom:20px}
+.page[data-market=true] .heading{padding:clamp(18px,4vw,44px);border-radius:22px;background:linear-gradient(120deg,#133f38,#246456);color:white}
+.page[data-market=true] .heading small{color:#fce3ad}
+.page[data-market=true] dl{margin:12px 0 24px;background:#e4eee8;color:#123e35;padding:14px 0}
+.page[data-market=true] dt{color:#31574b}
+.page[data-market=true] dd{font-size:24px}
+.page[data-market=true] article{box-shadow:0 6px 22px #123e350a}

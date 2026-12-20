@@ -52,7 +52,7 @@ async function board(p){
   await text(p,"Riverside Tower");
 }
 async function run(){
-  db=await MongoMemoryServer.create();
+  db=process.env.QA_MARKET ? await require("mongodb-memory-server-core").MongoMemoryReplSet.create({replSet:{count:1}}) : await MongoMemoryServer.create();
   Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
     MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
   const app=require("../apps/api/dist/app").default;
@@ -71,6 +71,39 @@ async function run(){
   await next.prepare();
   await listen(web=http.createServer(next.getRequestHandler()),3107);
   browser=await chromium.launch({channel:process.env.QA_BROWSER||"chrome",headless:true});
+  if(process.env.QA_MARKET){
+    const Workspace=require("../apps/api/dist/modules/workspaces/workspace.model").default;
+    const {Listing}=require("../apps/api/dist/modules/listings/listing.model");
+    const ws=await Workspace.create({name:"Market",slug:"market",status:"Active"});
+    process.env.CUSTOMER_WORKSPACE_ID=ws.id;
+    const data={owner:(await User.findOne({role:"Landlord"})).id,title:"Market Tower",city:"Pune",area:1500,rent:50000,status:"Approved"};
+    await Listing.create([{...data,workspaceId:ws.id},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
+    const p=latest=await browser.newPage();
+    p.setDefaultTimeout(12000);
+    await p.goto(base);
+    await check(p,"signup");
+    const email="new@example.test";
+    for(const [k,v] of Object.entries({name:"New Customer",phone:"9999999999",company:"Example",email,password}))await p.fill("[name="+k+"]",v);
+    await click(p,"Sign up and explore");
+    await text(p,"Market Tower");
+    assert.equal(await p.locator("article").count(),1);
+    const account=await User.findOne({email});
+    assert.equal(account.role,"Tenant");
+    assert.ok(await Client.exists({tenantUser:account.id,workspaceId:ws.id}));
+    const token=await p.evaluate(()=>sessionStorage.getItem("tenant-workspace.access-token"));
+    assert.equal((await fetch(api+"/api/v1/clients",{headers:{Authorization:"Bearer "+token}})).status,403);
+    await p.getByLabel("Search properties").fill("Pune");
+    await check(p,"market");
+    await click(p,"Sign out");
+    await p.waitForURL("**/offices?login=1");
+    await p.fill("[name=email]",email);
+    await p.fill("[name=password]",password);
+    await click(p,"Log in");
+    await text(p,"Market Tower");
+    assert.deepEqual(errors,[]);
+    console.log("Customer registration, CRM, isolation and login passed");
+    return;
+  }
   const owner=await login("Landlord","My properties");
   await click(owner,"Add property");
   for(const [name,value] of Object.entries({title:"Riverside Tower",city:"Pune",rent:"80000",area:"1800",locality:"Baner"}))
