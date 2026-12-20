@@ -1,32 +1,11 @@
 import multer from "multer";
 import path from "node:path";
-import fs from "node:fs";
-import { randomUUID } from "node:crypto";
-
-const uploadDirectory = path.resolve(
-  process.cwd(),
-  "storage",
-  "documents"
-);
-
-fs.mkdirSync(uploadDirectory, { recursive: true });
 
 const allowedTypes: Record<string, string[]> = {
   "application/pdf": [".pdf"],
   "image/jpeg": [".jpg", ".jpeg"],
   "image/png": [".png"],
 };
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, callback) => {
-    callback(null, uploadDirectory);
-  },
-
-  filename: (_req, file, callback) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    callback(null, `${randomUUID()}${extension}`);
-  },
-});
 
 const fileFilter: multer.Options["fileFilter"] = (
   _req,
@@ -45,10 +24,12 @@ const fileFilter: multer.Options["fileFilter"] = (
 };
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024,
+    // Vercel Functions cap the entire request body at 4.5 MB. Keep file bytes
+    // below that ceiling so multipart headers and document metadata fit too.
+    fileSize: 4 * 1024 * 1024,
     files: 1,
   },
 });

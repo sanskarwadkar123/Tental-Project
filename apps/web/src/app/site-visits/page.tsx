@@ -418,6 +418,7 @@ export default function SiteVisitsPage() {
         <div className="crm-heading">
           <div>
             <p className="eyebrow">WORKSPACE / OPERATIONS</p>
+            {["Admin","Super Admin","Consultant","Tenant"].includes(user?.role || "") && <a href="/enquiries">Listing visits &amp; availability →</a>}
             <h1>Site Visits</h1>
             <p>Schedule property inspections and manage client visits.</p>
           </div>

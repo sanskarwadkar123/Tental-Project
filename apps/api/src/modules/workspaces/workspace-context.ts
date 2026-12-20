@@ -118,6 +118,17 @@ export function workspaceScopedPlugin(schema: Schema) {
     });
   }
 
+  schema.pre("insertMany", function applyWorkspaceOnInsertMany(docs: unknown) {
+    const workspaceId = getCurrentWorkspaceId();
+    if (!workspaceId || !Array.isArray(docs)) return;
+    const currentId = new Types.ObjectId(workspaceId);
+    for (const doc of docs) {
+      if (doc && typeof doc === "object") {
+        (doc as Record<string, unknown>).workspaceId = currentId;
+      }
+    }
+  });
+
   schema.pre("aggregate", function applyWorkspaceAggregateScope() {
     const workspaceId = getCurrentWorkspaceId();
     if (!workspaceId) return;

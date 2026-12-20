@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import fs from "node:fs/promises";
+
 
 interface FileSignature {
   mime: string;
@@ -43,15 +43,7 @@ export async function verifyUploadedFile(
   }
 
   try {
-    const handle = await fs.open(req.file.path, "r");
-    const buffer = Buffer.alloc(8);
-
-    try {
-      await handle.read(buffer, 0, 8, 0);
-    } finally {
-      await handle.close();
-    }
-
+    const buffer = req.file.buffer.subarray(0, 8);
     const detected = signatures.find(signature =>
       signature.matches(buffer)
     );
@@ -65,7 +57,6 @@ export async function verifyUploadedFile(
       !detected.extensions.includes(extension) ||
       detected.mime !== req.file.mimetype
     ) {
-      await fs.unlink(req.file.path).catch(() => undefined);
 
       res.status(400).json({
         success: false,
@@ -76,7 +67,6 @@ export async function verifyUploadedFile(
 
     next();
   } catch (error) {
-    await fs.unlink(req.file.path).catch(() => undefined);
     next(error);
   }
 }

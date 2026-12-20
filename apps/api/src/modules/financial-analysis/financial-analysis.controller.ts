@@ -1,5 +1,5 @@
 
-import type { Request, Response } from "express";
+import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
 import FinancialAnalysis from "./financial-analysis.model";
@@ -81,6 +81,8 @@ async function getAnalysisScope(user: AuthUser) {
   return { _id: { $exists: false } };
 }
 
+class ValidationInputError extends Error {}
+
 async function validateRelationships(
   clientId: string,
   engagementId: string,
@@ -90,7 +92,7 @@ async function validateRelationships(
   const ids = [clientId, engagementId, requirementId, ...propertyIds];
 
   if (!ids.every((id) => mongoose.isValidObjectId(id))) {
-    throw new Error("One or more selected IDs are invalid.");
+    throw new ValidationInputError("One or more selected IDs are invalid.");
   }
 
   const [client, engagement, requirement, properties] = await Promise.all([
@@ -100,27 +102,27 @@ async function validateRelationships(
     Property.find({ _id: { $in: propertyIds } }),
   ]);
 
-  if (!client) throw new Error("Selected client was not found.");
+  if (!client) throw new ValidationInputError("Selected client was not found.");
 
   if (!engagement) {
-    throw new Error("Engagement does not belong to the selected client.");
+    throw new ValidationInputError("Engagement does not belong to the selected client.");
   }
 
   if (!requirement) {
-    throw new Error("Selected requirement was not found.");
+    throw new ValidationInputError("Selected requirement was not found.");
   }
 
   if (
     String(requirement.client) !== clientId ||
     String(requirement.engagement) !== engagementId
   ) {
-    throw new Error(
+    throw new ValidationInputError(
       "Requirement does not belong to the selected client and engagement."
     );
   }
 
   if (properties.length !== new Set(propertyIds).size) {
-    throw new Error("One or more selected properties were not found.");
+    throw new ValidationInputError("One or more selected properties were not found.");
   }
 
   return { properties };
@@ -183,7 +185,11 @@ function buildResults(analysis: any, user: AuthUser) {
   };
 }
 
-export async function createFinancialAnalysis(req: Request, res: Response) {
+export async function createFinancialAnalysis(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
   try {
     if (!req.user || !hasRole(req.user, managementRoles)) {
       res.status(403).json({
@@ -232,13 +238,14 @@ export async function createFinancialAnalysis(req: Request, res: Response) {
       data: buildResults(populated, req.user),
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : "Unable to create financial analysis.",
-    });
+    if (error instanceof ValidationInputError) {
+      res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
+    next(error);
   }
 }
 
@@ -319,7 +326,11 @@ export async function getFinancialAnalysisById(
   }
 }
 
-export async function updateFinancialAnalysis(req: Request, res: Response) {
+export async function updateFinancialAnalysis(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
   try {
     if (!req.user || !hasRole(req.user, managementRoles)) {
       res.status(403).json({
@@ -404,13 +415,14 @@ export async function updateFinancialAnalysis(req: Request, res: Response) {
       data: buildResults(updated, req.user),
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : "Unable to update financial analysis.",
-    });
+    if (error instanceof ValidationInputError) {
+      res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
+    next(error);
   }
 }
 

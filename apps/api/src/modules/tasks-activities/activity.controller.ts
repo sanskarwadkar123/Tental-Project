@@ -25,11 +25,16 @@ async function getActivityScope(req: Request): Promise<Record<string, unknown> |
   if (!linkedScope || isInternalReader(req)) return linkedScope;
 
   const relatedClauses = Array.isArray(linkedScope.$or)
-    ? linkedScope.$or as Record<string, unknown>[]
+    ? [...(linkedScope.$or as Record<string, unknown>[])]
     : [];
   const taskIds = await Task.find(linkedScope).distinct("_id");
   if (taskIds.length) relatedClauses.push({ task: { $in: taskIds } });
+  if (relatedClauses.length === 0) return { _id: { $in: [] } };
   return { $or: relatedClauses };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 async function validateActivityRelationships(
@@ -145,27 +150,27 @@ export async function getActivities(req: Request, res: Response, next: NextFunct
     const filter: Record<string, unknown> = {};
     const { type, relatedTo, relatedId, task, search } = req.query;
 
-    if (type) filter.type = type;
-    if (relatedTo) filter.relatedTo = relatedTo;
+    if (typeof type === "string" && type.trim()) filter.type = type.trim();
+    if (typeof relatedTo === "string" && relatedTo.trim()) filter.relatedTo = relatedTo.trim();
 
-    if (relatedId) {
-      if (!mongoose.isValidObjectId(String(relatedId))) {
+    if (typeof relatedId === "string" && relatedId.trim()) {
+      if (!mongoose.isValidObjectId(relatedId)) {
         res.status(400).json({ success: false, message: "Invalid related record ID." });
         return;
       }
       filter.relatedId = relatedId;
     }
 
-    if (task) {
-      if (!mongoose.isValidObjectId(String(task))) {
+    if (typeof task === "string" && task.trim()) {
+      if (!mongoose.isValidObjectId(task)) {
         res.status(400).json({ success: false, message: "Invalid task ID." });
         return;
       }
       filter.task = task;
     }
 
-    if (search) {
-      const searchRegex = { $regex: String(search), $options: "i" };
+    if (typeof search === "string" && search.trim()) {
+      const searchRegex = { $regex: escapeRegex(search.trim().slice(0, 100)), $options: "i" };
       filter.$or = [
         { subject: searchRegex },
         { description: searchRegex },

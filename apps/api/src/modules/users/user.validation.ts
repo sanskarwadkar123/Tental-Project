@@ -45,6 +45,6 @@ export const verifyPasswordResetOtpSchema = z.object({
 
 export const createUserInvitationSchema = z.object({
   email: z.string().trim().email().max(254).transform(value => value.toLowerCase()),
-  role: z.enum(["Super Admin", "Admin", "Manager", "Consultant", "Analyst", "Tenant"]),
+  role: z.enum(["Super Admin", "Admin", "Manager", "Consultant", "Analyst", "Landlord", "Tenant"]),
   clientId: z.string().regex(/^[a-fA-F0-9]{24}$/).optional(),
 });

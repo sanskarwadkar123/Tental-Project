@@ -16,3 +16,16 @@ coverage/
 
 # Private uploaded documents
 apps/api/storage/
+
+# Local handoff files and diagnostic scripts
+PROJECT_RULES_AND_NOTES.txt
+apps/api/apps/
+apps/api/check-*.ts
+apps/check-*.ts
+apps/api/src/scripts/check-*.ts
+apps/api/src/scripts/inspect-*.ts
+apps/api/src/scripts/reset-tenant-password.ts
+**/*.backup.ts
+output/
+tmp/
+.vercel/

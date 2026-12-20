@@ -12,7 +12,7 @@ import Select from "@/components/ui/select";
 import { apiFetch } from "@/lib/api";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
-const roleChoices = ["Tenant", "Consultant", "Analyst", "Manager", "Admin"] as const;
+const roleChoices = ["Tenant", "Landlord", "Consultant", "Analyst", "Manager", "Admin"] as const;
 type InviteRole = typeof roleChoices[number];
 
 interface WorkspaceUser {
@@ -196,6 +196,7 @@ export default function UsersPage() {
                   { label: "Manager", value: "Manager" },
                   { label: "Consultant", value: "Consultant" },
                   { label: "Analyst", value: "Analyst" },
+                  { label: "Landlord", value: "Landlord" },
                   { label: "Tenant", value: "Tenant" },
                 ]}
               />

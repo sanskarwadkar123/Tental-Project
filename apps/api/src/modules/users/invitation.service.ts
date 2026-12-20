@@ -191,6 +191,7 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
         passwordHash,
         role,
         status: "Active",
+        emailVerifiedAt: now,
       });
 
       createdUserId = user.id;

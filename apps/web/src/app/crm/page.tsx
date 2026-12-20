@@ -80,6 +80,7 @@ export default function CRMPage() {
   const canDelete = canDeleteRecords(user?.role);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
+
   const [statusFilter, setStatusFilter] = useState("All");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -120,7 +121,15 @@ export default function CRMPage() {
         throw new Error(result.message || "Unable to load clients.");
       }
 
-      setClients((result.data as ApiClient[]).map(mapClient));
+      const loaded = (result.data as ApiClient[]).map(mapClient);
+      setClients(loaded);
+      const target = new URLSearchParams(window.location.search).get("client");
+      const linked = loaded.find(client => client.id === target);
+      if (linked) {
+        setSearch(linked.company);
+        setSelectedClient(linked);
+        setDetailsOpen(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load clients.");
     } finally {
@@ -361,6 +370,7 @@ export default function CRMPage() {
         <div className="crm-heading">
           <div>
             <p className="eyebrow">WORKSPACE / CRM</p>
+            {["Admin","Super Admin","Consultant"].includes(user?.role || "") && <a href="/enquiries">Listing enquiries &amp; visits →</a>}
             <h1>Clients</h1>
             <p>Manage tenant relationships and client information.</p>
           </div>

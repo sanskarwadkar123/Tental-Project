@@ -107,6 +107,10 @@ export async function createTask(
   }
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export async function getTasks(
   req: Request,
   res: Response,
@@ -117,19 +121,19 @@ export async function getTasks(
 
     const { status, priority, assignedTo, search, overdue } = req.query;
 
-    if (status) filter.status = status;
-    if (priority) filter.priority = priority;
+    if (typeof status === "string" && status.trim()) filter.status = status.trim();
+    if (typeof priority === "string" && priority.trim()) filter.priority = priority.trim();
 
-    if (assignedTo) {
+    if (typeof assignedTo === "string" && assignedTo.trim()) {
       filter.assignedTo = {
-        $regex: String(assignedTo),
+        $regex: escapeRegex(assignedTo.trim().slice(0, 100)),
         $options: "i",
       };
     }
 
-    if (search) {
+    if (typeof search === "string" && search.trim()) {
       const searchRegex = {
-        $regex: String(search),
+        $regex: escapeRegex(search.trim().slice(0, 100)),
         $options: "i",
       };
 

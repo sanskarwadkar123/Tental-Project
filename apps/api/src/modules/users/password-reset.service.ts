@@ -3,9 +3,12 @@ import bcrypt from "bcryptjs";
 
 import { env } from "../../config/env";
 import User from "./user.model";
+import Workspace from "../workspaces/workspace.model";
+import { LEGACY_WORKSPACE_ID } from "../workspaces/workspace-context";
 import { sendPasswordResetEmail } from "./password-reset.mailer";
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const RESET_TOKEN_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -26,12 +29,28 @@ function hashesMatch(expected: string, actual: string): boolean {
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const user = await User.findOne({ email, status: "Active" });
+  const user = await User.findOne({ email, status: "Active" }).select(
+    "+passwordResetOtpLastSentAt workspaceId email name"
+  );
   if (!user) return;
+
+  const workspaceId = user.workspaceId?.toString() ?? LEGACY_WORKSPACE_ID;
+  const workspace = await Workspace.findById(workspaceId).select("status");
+  if ((workspace && workspace.status !== "Active") || (!workspace && workspaceId !== LEGACY_WORKSPACE_ID)) {
+    return;
+  }
+
+  const now = new Date();
+  if (
+    user.passwordResetOtpLastSentAt &&
+    now.getTime() - user.passwordResetOtpLastSentAt.getTime() < OTP_RESEND_COOLDOWN_MS
+  ) {
+    return;
+  }
 
   const otp = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const otpHash = hashOtp(user.id, otp);
-  const expiresAt = new Date(Date.now() + OTP_LIFETIME_MS);
+  const expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
 
   await User.updateOne(
     { _id: user._id, status: "Active" },
@@ -40,6 +59,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
         passwordResetOtpHash: otpHash,
         passwordResetOtpExpiresAt: expiresAt,
         passwordResetOtpAttempts: 0,
+        passwordResetOtpLastSentAt: now,
       },
       $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
     }
@@ -50,7 +70,14 @@ export async function requestPasswordReset(email: string): Promise<void> {
   } catch (error) {
     await User.updateOne(
       { _id: user._id, passwordResetOtpHash: otpHash },
-      { $unset: { passwordResetOtpHash: 1, passwordResetOtpExpiresAt: 1, passwordResetOtpAttempts: 1 } }
+      {
+        $unset: {
+          passwordResetOtpHash: 1,
+          passwordResetOtpExpiresAt: 1,
+          passwordResetOtpAttempts: 1,
+          passwordResetOtpLastSentAt: 1,
+        },
+      }
     );
     throw error;
   }

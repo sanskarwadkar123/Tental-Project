@@ -24,7 +24,7 @@ const pageNames: Record<string, string> = {
 };
 
 const searchDestinations = [
-  ["Overview", "/"], ["Clients", "/crm"], ["Users & Access", "/users"], ["Engagements", "/engagements"],
+  ["Listing enquiries", "/enquiries"], ["Overview", "/"], ["Clients", "/crm"], ["Users & Access", "/users"], ["Engagements", "/engagements"],
   ["Requirements", "/requirements"], ["Properties", "/properties"], ["Matching & Shortlists", "/matching"],
   ["Site Visits", "/site-visits"], ["Proposals", "/proposals"], ["Financial Analysis", "/financial-analysis"],
   ["Negotiations", "/negotiations"], ["Lease Management", "/leases"], ["Documents", "/documents"],
@@ -39,6 +39,7 @@ export default function WorkspaceHeader() {
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchDestinations.filter(([label, href]) =>
+    (href !== "/enquiries" || ["Tenant","Admin","Super Admin","Consultant","Landlord"].includes(user?.role || "")) &&
     (href !== "/users" || user?.role === "Admin" || user?.role === "Super Admin") &&
     label.toLowerCase().includes(query.trim().toLowerCase())
   ), [query, user?.role]);

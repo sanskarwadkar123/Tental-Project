@@ -33,7 +33,7 @@ const invitationSchema = new Schema<IInvitation>(
     },
     role: {
       type: String,
-      enum: ["Super Admin", "Admin", "Manager", "Consultant", "Analyst", "Tenant"],
+      enum: ["Super Admin", "Admin", "Manager", "Consultant", "Analyst", "Landlord", "Tenant"],
       default: "Tenant",
       required: true,
     },

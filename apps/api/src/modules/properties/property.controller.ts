@@ -124,8 +124,8 @@ export async function getProperties(
 
     const filter: Record<string, unknown> = { ...scope };
 
-    if (req.query.city) {
-      const city = String(req.query.city).replace(
+    if (typeof req.query.city === "string" && req.query.city.trim()) {
+      const city = req.query.city.trim().slice(0, 100).replace(
         /[.*+?^${}()|[\]\\]/g,
         "\\$&"
       );
@@ -136,19 +136,19 @@ export async function getProperties(
       };
     }
 
-    if (req.query.propertyType) {
-      filter.propertyType = req.query.propertyType;
+    if (typeof req.query.propertyType === "string" && req.query.propertyType.trim()) {
+      filter.propertyType = req.query.propertyType.trim();
     }
 
-    if (req.query.status) {
+    if (typeof req.query.status === "string" && req.query.status.trim()) {
       // Tenants cannot override the Available-only restriction.
       if (req.user?.role !== "Tenant") {
-        filter.status = req.query.status;
+        filter.status = req.query.status.trim();
       }
     }
 
-    if (req.query.search) {
-      filter.$text = { $search: String(req.query.search) };
+    if (typeof req.query.search === "string" && req.query.search.trim()) {
+      filter.$text = { $search: req.query.search.trim().slice(0, 100) };
     }
 
     const properties = await Property.find(filter)
@@ -254,6 +254,20 @@ export async function updateProperty(
       res.status(404).json({
         success: false,
         message: "Property not found.",
+      });
+      return;
+    }
+
+    const effectiveCarpetArea = parsed.data.carpetArea ?? existing.carpetArea;
+    const effectiveBuiltUpArea = parsed.data.builtUpArea ?? existing.builtUpArea;
+    if (
+      effectiveBuiltUpArea !== undefined &&
+      effectiveCarpetArea !== undefined &&
+      effectiveBuiltUpArea < effectiveCarpetArea
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Built-up area must be greater than or equal to carpet area.",
       });
       return;
     }

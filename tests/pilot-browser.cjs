@@ -1,0 +1,154 @@
+// Run on a local production build targeting http://localhost:5000/api/v1.
+const {chromium}=require("playwright-core");
+const {MongoMemoryServer}=require("mongodb-memory-server-core");
+const {randomBytes}=require("node:crypto");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const http=require("node:http");
+const base="http://localhost:3107";
+const api="http://localhost:5000";
+const listen=(server,port)=>new Promise((ok,fail)=>server.once("error",fail).listen(port,"127.0.0.1",ok));
+const password=randomBytes(18).toString("hex")+"A!";
+const errors=[];
+let browser,db,web,server,next,latest;
+
+async function check(page,label) {
+  latest=page;
+  const original=page.viewportSize();
+  for(const width of [320,390,768,1366]){
+    await page.setViewportSize({width,height:850});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const excess=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+    if(excess>1) errors.push([label,width,excess]);
+    if(process.env.QA_SHOTS && (width===320 || width===1366))
+      await page.screenshot({path:path.join(process.env.QA_SHOTS,label+width+".png"),fullPage:true});
+  }
+  await page.setViewportSize(original);
+  console.log("Checked",label);
+}
+const text=(p,s)=>p.getByText(s,{exact:true}).first().waitFor();
+const click=(p,s)=>p.getByRole("button",{name:s,exact:true}).first().click();
+async function login(role,heading,width=390){
+  const p=await browser.newPage({viewport:{width,height:844},hasTouch:width<600});
+  latest=p;
+  p.setDefaultTimeout(12000);
+  p.on("dialog",dialog=>dialog.accept());
+  p.on("pageerror",e=>errors.push([role,e.message]));
+  await p.route("**/*",r=>{
+    if([base,api].includes(new URL(r.request().url()).origin)) return r.continue();
+    return r.abort();
+  });
+  await p.goto(base+"/login",{waitUntil:"networkidle"});
+  if(role==="Landlord") await check(p,"login");
+  await p.fill('[name=email]',role+"@example.test");
+  await p.fill('[name=password]',password);
+  await p.click('button[type=submit]');
+  await text(p,heading);
+  return p;
+}
+async function board(p){
+  latest=p;
+  await p.goto(base+"/enquiries",{waitUntil:"networkidle"});
+  await text(p,"Riverside Tower");
+}
+async function run(){
+  db=await MongoMemoryServer.create();
+  Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
+    MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
+  const app=require("../apps/api/dist/app").default;
+  await require("../apps/api/dist/database/connect").connectDatabase();
+  const User=require("../apps/api/dist/modules/users/user.model").default;
+  const Client=require("../apps/api/dist/modules/clients/client.model").default;
+  const {Slot}=require("../apps/api/dist/modules/listings/visits.routes");
+  const passwordHash=await require("bcryptjs").hash(password,5);
+  for(const role of ["Tenant","Admin","Consultant","Landlord"]){
+    const email=role.toLowerCase()+"@example.test";
+    const user=await User.create({name:role+" Demo",role,email,passwordHash,emailVerifiedAt:new Date()});
+    if(role==="Tenant") await Client.create({name:"Tenant Demo",company:"Pilot Company",email,phone:"0000000000",tenantUser:user.id,status:"Active"});
+  }
+  await listen(server=http.createServer(app),5000);
+  next=require("next")({dev:false,dir:path.resolve(__dirname,"../apps/web"),hostname:"localhost",port:3107});
+  await next.prepare();
+  await listen(web=http.createServer(next.getRequestHandler()),3107);
+  browser=await chromium.launch({channel:process.env.QA_BROWSER||"chrome",headless:true});
+  const owner=await login("Landlord","My properties");
+  await click(owner,"Add property");
+  for(const [name,value] of Object.entries({title:"Riverside Tower",city:"Pune",rent:"80000",area:"1800",locality:"Baner"}))
+    await owner.fill("[name="+name+"]",value);
+  await check(owner,"editor");
+  await click(owner,"Submit for review");
+  await text(owner,"Submitted for review.");
+  await owner.getByText(/Details & manage photos/).click();
+  await owner.locator("input[type=file]").setInputFiles(await Promise.all(["blue","green"].map(async color=>({
+    name:color+".png",mimeType:"image/png",buffer:await require("sharp")({create:{width:600,height:360,channels:3,background:color}}).png().toBuffer()
+  }))));
+  await click(owner,"Upload for review");
+  await text(owner,"Photos saved. Awaiting review.");
+  await click(owner,"Next");
+  await owner.getByAltText("Riverside Tower · photo 2").waitFor();
+  await check(owner,"gallery");
+  const admin=await login("Admin","Listing reviews",1366);
+  await click(admin,"Approve");
+  await text(admin,"Listing approved.");
+  await check(admin,"admin");
+  const tenant=await login("Tenant","Find an office");
+  await tenant.locator("summary").first().click();
+  await tenant.getByLabel("Max rent (₹)").fill("79000");
+  await text(tenant,"No properties match this view.");
+  await click(tenant,"Reset filters");
+  await check(tenant,"client");
+  await click(tenant,"Send enquiry");
+  await text(tenant,"Enquiry sent to Ricozz.");
+  await board(admin);
+  await admin.getByLabel("CRM consultant").selectOption({label:"Consultant Demo"});
+  await click(admin,"Assign client");
+  await text(admin,"CRM consultant assigned.");
+  await check(admin,"assignment");
+  await board(owner);
+  await owner.fill("[name=date]",new Date(Date.now()+172800000).toISOString().slice(0,10));
+  await click(owner,"Add availability");
+  await text(owner,"Availability published.");
+  await check(owner,"availability");
+  await board(tenant);
+  await click(tenant,"Book visit");
+  await text(tenant,"Visit scheduled.");
+  await Slot.updateOne({state:"Scheduled"},{$set:{start:new Date(Date.now()-7200000)}});
+  const agent=await login("Consultant","Assigned enquiries",1366);
+  await agent.getByText("Loading workspace records…").waitFor({state:"hidden"});
+  await check(agent,"operations");
+  await agent.setViewportSize({width:320,height:844});
+  await agent.getByRole("button",{name:"Sign out"}).waitFor();
+  await board(agent);
+  await click(agent,"Mark contacted");
+  await text(agent,"Marked as contacted.");
+  await click(agent,"Mark completed");
+  await text(agent,"Visit completed.");
+  await board(tenant);
+  await tenant.selectOption("[name=rating]","5");
+  await tenant.fill("[name=feedback]","Great location");
+  await check(tenant,"feedback");
+  await click(tenant,"Submit feedback");
+  await text(tenant,"Feedback submitted.");
+  await board(admin);
+  await text(admin,"5/5 · Great location");
+  await admin.getByText(/Pilot Company/).first().click();
+  await text(admin,"Client Details");
+  const colors=await admin.getByRole("dialog").evaluate(dialog=>[getComputedStyle(dialog).backgroundColor,getComputedStyle(dialog.querySelector("strong")).color]);
+  console.log("CRM dialog background and text",colors);
+  assert.notEqual(colors[0],"rgb(21, 31, 46)");
+  await check(admin,"crm");
+  await board(owner);
+  assert.equal(await owner.getByText(/Great location/).count(),0);
+  await click(owner,"Sign out");
+  await owner.waitForURL("**/login");
+  assert.deepEqual(errors,[]);
+}
+run().catch(async e=>{
+  console.error(e.message,errors);
+  if(latest) console.error(latest.url(),(await latest.locator("body").innerText().catch(()=>"")).slice(-420));
+  process.exitCode=1;
+}).finally(async()=>{
+  await browser?.close(); server?.close(); web?.close();
+  await next?.close(); await require("mongoose").disconnect(); await db?.stop();
+  process.exit(process.exitCode||0);
+});

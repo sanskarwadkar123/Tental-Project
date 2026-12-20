@@ -11,14 +11,17 @@ import { loginUser } from "./auth.service";
 import { acceptInvitation } from "./invitation.service";
 import { requestPasswordReset, resetPassword, verifyPasswordResetOtp } from "./password-reset.service";
 import { isTransactionalEmailConfigured } from "./password-reset.mailer";
+import User from "./user.model";
 
-const resetRequestsByIp = new Map<string, { count: number; expiresAt: number }>();
-const resetRequestsByIpAndRoute = new Map<string, { count: number; expiresAt: number }>();
+const MAX_RATE_LIMIT_BUCKETS = 10_000;
+const requestsByIp = new Map<string, { count: number; expiresAt: number }>();
+const requestsByIpAndRoute = new Map<string, { count: number; expiresAt: number }>();
+const loginRequestsByAccount = new Map<string, { count: number; expiresAt: number }>();
 
 export function limitPasswordResetRequests(limit: number, windowMs: number) {
- return (req: Request, res: Response, next: NextFunction) => {
-  limitPasswordResetAttempts(resetRequestsByIp, req.ip || "unknown", limit, windowMs, res, next);
- };
+  return (req: Request, res: Response, next: NextFunction) => {
+    limitRateBucket(requestsByIp, `${req.ip || "unknown"}:${req.baseUrl}${req.path}`, limit, windowMs, res, next);
+  };
 }
 
 export function limitPasswordResetRoute(
@@ -27,38 +30,86 @@ export function limitPasswordResetRoute(
   next: NextFunction
 ) {
   const key = `${req.ip || "unknown"}:${req.baseUrl}${req.path}`;
-  limitPasswordResetAttempts(resetRequestsByIpAndRoute, key, 30, 15 * 60 * 1000, res, next);
+  limitRateBucket(requestsByIpAndRoute, key, 30, 15 * 60 * 1000, res, next);
 }
 
-function limitPasswordResetAttempts(
+export function limitAuthRequests(limit: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.ip || "unknown"}:${req.baseUrl}${req.path}`;
+    limitRateBucket(
+      requestsByIp,
+      key,
+      limit,
+      windowMs,
+      res,
+      next,
+      "Too many authentication attempts. Try again later."
+    );
+  };
+}
+
+export function limitLoginByAccount(limit: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!rawEmail) {
+      next();
+      return;
+    }
+    const key = `${req.ip || "unknown"}:${rawEmail}`;
+    limitRateBucket(
+      loginRequestsByAccount,
+      key,
+      limit,
+      windowMs,
+      res,
+      next,
+      "Too many login attempts for this account. Try again later."
+    );
+  };
+}
+
+function evictExpiredOrOldest(
+  limits: Map<string, { count: number; expiresAt: number }>,
+  now: number
+) {
+  for (const [bucketKey, bucket] of limits) {
+    if (bucket.expiresAt <= now) limits.delete(bucketKey);
+  }
+  while (limits.size >= MAX_RATE_LIMIT_BUCKETS) {
+    const oldestKey = limits.keys().next().value;
+    if (!oldestKey) break;
+    limits.delete(oldestKey);
+  }
+}
+
+function limitRateBucket(
   limits: Map<string, { count: number; expiresAt: number }>,
   key: string,
   maximum: number,
   windowMs: number,
   res: Response,
   next: NextFunction,
+  message = "Too many requests. Try again later.",
 ) {
   const now = Date.now();
-  let current = limits.get(key);
-  if (limits.size >= 2000 && !current) {
-    for (const [bucketKey, bucket] of limits) {
-      if (bucket.expiresAt <= now) limits.delete(bucketKey);
-    }
-    if (limits.size >= 2000) {
-      res.status(429).json({ success: false, message: "Too many reset requests. Try again later." });
-      return;
-    }
+  const current = limits.get(key);
+  if (!current && limits.size >= MAX_RATE_LIMIT_BUCKETS) {
+    evictExpiredOrOldest(limits, now);
   }
   if (!current || current.expiresAt <= now) {
+    limits.delete(key);
     limits.set(key, { count: 1, expiresAt: now + windowMs });
     next();
     return;
   }
   if (current.count >= maximum) {
-    res.status(429).json({ success: false, message: "Too many reset requests. Try again later." });
+    res.status(429).json({ success: false, message });
     return;
   }
   current.count += 1;
+  // Refresh insertion order for LRU eviction.
+  limits.delete(key);
+  limits.set(key, current);
   next();
 }
 
@@ -234,6 +285,34 @@ export async function acceptInvitationController(
     }
 
     res.status(201).json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function logout(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    await User.updateOne(
+      { _id: req.user.id },
+      { $inc: { tokenVersion: 1 } }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Signed out successfully.",
+    });
   } catch (error) {
     next(error);
   }

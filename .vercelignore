@@ -1,0 +1,27 @@
+# Never upload secrets, local files, or generated artifacts from a local deploy.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+**/storage/**
+**/.next/**
+**/node_modules/**
+**/dist/**
+**/*.tsbuildinfo
+output/**
+tmp/**
+
+# Local handoff files and diagnostic scripts
+PROJECT_RULES_AND_NOTES.txt
+apps/api/apps/
+apps/api/check-*.ts
+apps/check-*.ts
+apps/api/src/scripts/check-*.ts
+apps/api/src/scripts/inspect-*.ts
+apps/api/src/scripts/reset-tenant-password.ts
+**/*.backup.ts
+tests/**
+apps/web/tests/**
+**/.vercel/**

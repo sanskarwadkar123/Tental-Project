@@ -24,7 +24,8 @@ export interface IDocument {
   storedName: string;
   mimeType: string;
   size: number;
-  storagePath: string;
+  storageId?: string;
+  storagePath?: string;
   relatedTo?: DocumentRelatedTo;
   relatedId?: Types.ObjectId;
   description?: string;
@@ -76,7 +77,12 @@ const documentSchema = new Schema<IDocument>(
     },
     storagePath: {
       type: String,
-      required: true,
+      required: false,
+      select: false,
+    },
+    storageId: {
+      type: String,
+      required: false,
       select: false,
     },
     relatedTo: {

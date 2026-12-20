@@ -62,7 +62,7 @@ The API integration suites (`test:documents`, `test:workspaces`, and `test:secur
 
 ## Current state and review focus
 
-The internal workspace UI and core tenant-representation workflows are implemented. Targeted checks cover cross-workspace isolation for the main business resources, workspace-prefixed compound indexes, tenant-scoped unique identifiers, report access roles, task/activity edge cases, onboarding and password-recovery endpoints, and invitation acceptance under React StrictMode. Broader browser end-to-end coverage remains. Real workspace signup email still requires a registered, Resend-verified sending domain. The app has not been deployed; the web app, Express API, and MongoDB need a deployment plan.
+The internal workspace UI and core tenant-representation workflows are implemented. Targeted checks cover cross-workspace isolation for the main business resources, workspace-prefixed compound indexes, tenant-scoped unique identifiers, report access roles, task/activity edge cases, onboarding and password-recovery endpoints, and invitation acceptance under React StrictMode. The Chrome pilot test covers the main four-role listing and visit journey. See [the pilot release checklist](PILOT-RELEASE.md) for commands and preview checks. Hosted deployment is being prepared; MongoDB Atlas access and a verified Resend sending domain are still required.
 
 I would especially value review feedback on:
 
@@ -71,3 +71,11 @@ I would especially value review feedback on:
 - API architecture, database/index migrations, and the safest deployment approach for the Next.js frontend, Express API, and MongoDB.
 
 Current MVP limitation: each user belongs to one workspace; multi-workspace memberships and a workspace switcher are not implemented.
+
+## Hosted deployment notes
+
+- Vercel projects are split between `apps/web` (Next.js) and `apps/api` (Express). Configure each project with its app directory as the root.
+- Set `NEXT_PUBLIC_API_URL` on the web project to the deployed API origin plus `/api/v1`, for example `https://<api-domain>/api/v1`.
+- Set `MONGODB_URI`, a new strong `JWT_SECRET`, `CLIENT_ORIGIN` (the exact web origin), and production Resend SMTP values on the API project. Keep `DEV_EMAIL_CAPTURE=false`; do not reuse the local `.env` values.
+- New document uploads are stored in MongoDB GridFS, so the database also holds uploaded files. The API currently caps uploaded files at 4 MB to fit Vercel's default 4.5 MB function request limit after multipart overhead. Legacy documents whose metadata only has a local `storagePath` still need their original files available or a one-time migration before moving that database to hosting.
+- Add environment values in Vercel's project settings, never in source control or chat. Keep Preview and Production variables separate.

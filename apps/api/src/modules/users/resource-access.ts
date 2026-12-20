@@ -43,17 +43,18 @@ export async function getLinkedRecordScope(req: Request): Promise<Record<string,
 
   const clients = await Client.find(filter).distinct("_id");
   const clientIds = clients.map(String);
-  if (clientIds.length === 0) return { _id: { $in: [] } };
 
-  const [engagementIds, leaseIds] = await Promise.all([
-    Engagement.find({ client: { $in: clientIds } }).distinct("_id"),
-    Lease.find({ client: { $in: clientIds } }).distinct("_id"),
-  ]);
+  const [engagementIds, leaseIds] = clientIds.length > 0
+    ? await Promise.all([
+        Engagement.find({ client: { $in: clientIds } }).distinct("_id"),
+        Lease.find({ client: { $in: clientIds } }).distinct("_id"),
+      ])
+    : [[], []];
 
   let propertyIds: unknown[] = [];
   if (req.user.role === "Consultant") {
     propertyIds = await Property.find({ assignedConsultant: req.user.id }).distinct("_id");
-  } else if (req.user.role === "Tenant") {
+  } else if (req.user.role === "Tenant" && clientIds.length > 0) {
     propertyIds = await Lease.find({ client: { $in: clientIds } }).distinct("property");
   }
 
@@ -64,12 +65,18 @@ export async function getLinkedRecordScope(req: Request): Promise<Record<string,
     ["Property", propertyIds],
   ]);
 
-  return {
-    $or: Array.from(grouped, ([relatedTo, relatedIds]) => ({
+  const clauses = Array.from(grouped)
+    .filter(([, relatedIds]) => relatedIds.length > 0)
+    .map(([relatedTo, relatedIds]) => ({
       relatedTo,
       relatedId: { $in: relatedIds },
-    })),
-  };
+    }));
+
+  if (clauses.length === 0) {
+    return { _id: { $in: [] } };
+  }
+
+  return { $or: clauses };
 }
 
 export async function canAccessLinkedRecord(

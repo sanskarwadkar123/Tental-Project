@@ -44,10 +44,10 @@ export async function registerWorkspace(
       success: true,
       message: "If the details can be used, a verification code has been sent to that email address.",
       email: result.email,
-      expiresAt: result.expiresAt,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "An account with this email already exists.") {
+      res.setHeader("Cache-Control", "no-store");
       res.status(202).json({
         success: true,
         message: "If the details can be used, a verification code has been sent to that email address.",

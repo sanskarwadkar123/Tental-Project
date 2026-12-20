@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+storage/**
+dist/**
+node_modules/**
+*.tsbuildinfo
+**/*.test.ts
+**/*.backup.ts
+check-*.ts
+src/scripts/check-*.ts
+src/scripts/inspect-*.ts
+src/scripts/reset-*.ts
+
+apps/**
+apps

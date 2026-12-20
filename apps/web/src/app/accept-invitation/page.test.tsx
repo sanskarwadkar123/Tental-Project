@@ -81,9 +81,10 @@ test("accept invitation validates once and completes under React StrictMode", as
     assert.equal(acceptPayload.token, invitationToken);
     assert.equal(acceptPayload.name, "New Member");
     assert.equal(acceptPayload.password, "MemberPassword!2026");
-    cleanup();
   } finally {
     cleanup();
+    // Drain queued React scheduler work while the test DOM is still installed.
+    await new Promise<void>(resolve => setImmediate(resolve));
     globalThis.fetch = previousFetch;
     if (previousApiUrl === undefined) delete process.env.NEXT_PUBLIC_API_URL;
     else process.env.NEXT_PUBLIC_API_URL = previousApiUrl;

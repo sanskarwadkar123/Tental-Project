@@ -1,0 +1,160 @@
+import { Router, type Request, type Response, type RequestHandler } from "express";
+import { Schema, model } from "mongoose";
+import { z } from "zod";
+import Client from "../clients/client.model";
+import User from "../users/user.model";
+import { requireRoles } from "../users/auth.middleware";
+import { workspaceScopedPlugin } from "../workspaces/workspace-context";
+import { Listing } from "./listing.model";
+
+const oid = Schema.Types.ObjectId;
+const schema = new Schema({
+  listing: { type: oid, required: true },
+  owner: { type: oid, required: true },
+  start: { type: Date, required: true },
+  state: { type: String, enum: ["Open","Scheduled","Completed","Cancelled"], default: "Open" },
+  reserved: { type: Boolean, default: true },
+  tenant: oid, consultant: oid, client: oid,
+  rating: Number, feedback: String,
+}, { timestamps: true });
+schema.plugin(workspaceScopedPlugin);
+// Fixed hourly slots allow database-level conflict checks across listings.
+schema.index({workspaceId:1,owner:1,start:1},{unique:true,partialFilterExpression:{reserved:true}});
+for (const person of ["consultant","tenant"]) {
+  schema.index({workspaceId:1,[person]:1,start:1},{unique:true,partialFilterExpression:{state:"Scheduled"}});
+}
+schema.index({workspaceId:1,listing:1,tenant:1},{unique:true,partialFilterExpression:{state:"Scheduled"}});
+export const Slot = model("ListingVisit",schema);
+const router = Router();
+const admin = ["Admin","Super Admin"] as const;
+const staff = [...admin,"Consultant"] as const;
+const id = z.string().regex(/^[a-f0-9]{24}$/);
+const hour = 3600000;
+const active = { status:"Active", role:"Consultant" };
+function route(action:(req:Request,res:Response)=>Promise<void>):RequestHandler {
+  return (req,res,next) => { action(req,res).catch(error=>{
+    if (error.code === 11000) res.status(409).json({message:"Time conflict or existing booking. Refresh and choose another slot."});
+    else next(error);
+  }); };
+}
+function fail(res:Response,message="Record unavailable or changed. Refresh and try again.",status=409) {
+  res.status(status).json({message});
+}
+router.get("/",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>{
+  const {role,id:me}=req.user!;
+  const landlord=role==="Landlord", tenant=role==="Tenant", consultant=role==="Consultant";
+  const clients = landlord ? [] : await Client.find(tenant ? {tenantUser:me} : consultant ?
+    {assignedConsultant:me} : {tenantUser:{$exists:true}}).select("name company email phone tenantUser assignedConsultant status").lean();
+  const people = new Map(clients.map(c=>[String(c.tenantUser),c]));
+  const listings=await Listing.find(landlord ? {owner:me} : tenant ? {enquiries:me} :
+    consultant ? {enquiries:{$in:clients.map(c=>c.tenantUser).filter(Boolean)}} : {"enquiries.0":{$exists:true}})
+    .select("title city status enquiries contacted").sort({createdAt:-1}).lean();
+  const consultants = landlord ? [] : await User.find({...active,...(tenant || consultant ?
+    {_id:{$in:clients.map(c=>c.assignedConsultant).filter(Boolean)}} : {})}).select("name").lean();
+  const slots=await Slot.find({listing:{$in:listings.map(l=>l._id)},
+    $or:[{state:"Open",start:{$gt:new Date()}},{state:{$ne:"Open"}}]}).sort({start:1}).lean();
+  const data = listings.flatMap(l=>{
+    const times=slots.filter(s=>String(s.listing)===String(l._id));
+    const hidden = tenant && l.status!=="Approved";
+    if (hidden && !times.some(s=>String(s.tenant)===me)) return [];
+    const base={listing:l._id,title:hidden ? "Unavailable listing" : l.title,city:hidden ? "" : l.city,status:hidden ? "Unavailable" : l.status};
+    const contacts=landlord ? [""] : l.enquiries.map(String).filter(t=>tenant ? t===me : !consultant || people.has(t));
+    return contacts.map(t=>{
+      const client=people.get(t);
+      const assigned=consultants.find(c=>String(c._id)===String(client?.assignedConsultant));
+      return {...base, ...(landlord ? {} : {
+        tenant:t, contacted:l.contacted?.some(v=>String(v)===t) || false,
+        consultant:assigned?.name, linked:!!client && client.status!=="Inactive",
+        ...(!tenant ? {client} : {}),
+      }), slots:times.filter(s=>landlord || (s.state==="Open" ? l.status==="Approved" : String(s.tenant)===t))
+        .map(s=>({id:s._id,start:s.start,state:s.state,...(!landlord ? {feedback:s.feedback,rating:s.rating} : {})}))};
+    });
+  });
+  res.set("Cache-Control","private, no-store").json({data,consultants:tenant || consultant ? [] : consultants});
+}));
+
+router.post("/assign",requireRoles(...admin),route(async(req,res)=>{
+  const input=z.object({listing:id,tenant:id,consultant:id}).strict().safeParse(req.body);
+  if(!input.success) return fail(res,"Invalid assignment.",400);
+  const {listing,tenant,consultant}=input.data;
+  if(!await Listing.exists({_id:listing,enquiries:tenant}) || !await User.exists({_id:consultant,...active})) return fail(res);
+  if(await Slot.exists({tenant,state:"Scheduled",consultant:{$ne:consultant}}))
+    return fail(res,"Complete or cancel the client's scheduled listing visits before reassignment.");
+  const result=await Client.updateOne({tenantUser:tenant,status:{$ne:"Inactive"}},{$set:{assignedConsultant:consultant}});
+  if(!result.matchedCount) return fail(res,"Link an active client record in CRM first.");
+  res.json({success:true});
+}));
+
+router.post("/contact",requireRoles(...staff),route(async(req,res)=>{
+  const input=z.object({listing:id,tenant:id}).strict().safeParse(req.body);
+  if(!input.success) return fail(res,"Invalid enquiry.",400);
+  const {listing,tenant}=input.data;
+  if(req.user!.role==="Consultant" && !await Client.exists({tenantUser:tenant,assignedConsultant:req.user!.id})) return fail(res);
+  const result=await Listing.updateOne({_id:listing,enquiries:tenant},{$addToSet:{contacted:tenant}});
+  if(!result.matchedCount) return fail(res);
+  res.json({success:true});
+}));
+
+router.post("/availability",requireRoles("Landlord"),route(async(req,res)=>{
+  const input=z.object({listing:id,start:z.string().datetime()}).strict().safeParse(req.body);
+  if(!input.success) return fail(res,"Choose a date and time.",400);
+  const start=new Date(input.data.start);
+  const delta=start.getTime()-Date.now();
+  if(!Number.isFinite(delta) || delta<=0 || delta>90*24*hour || (start.getTime()+5.5*hour)%hour!==0)
+    return fail(res,"Choose a future hour in IST within 90 days.",400);
+  const owner=req.user!.id, listing=input.data.listing;
+  if(!await Listing.exists({_id:listing,owner,status:"Approved"})) return fail(res);
+  await Slot.create({owner,listing,start});
+  res.status(201).json({success:true});
+}));
+
+router.post("/book",requireRoles(...staff,"Tenant"),route(async(req,res)=>{
+  const input=z.object({slot:id,tenant:id}).strict().safeParse(req.body);
+  if(!input.success) return fail(res,"Invalid booking.",400);
+  const {tenant,slot}=input.data;
+  if(req.user!.role==="Tenant" && req.user!.id!==tenant) return fail(res);
+  const client=await Client.findOne({tenantUser:tenant,status:{$ne:"Inactive"}});
+  const consultant=client?.assignedConsultant;
+  if(!consultant || (req.user!.role==="Consultant" && String(consultant)!==req.user!.id) ||
+     !await User.exists({_id:consultant,...active})) return fail(res,"An active CRM consultant must be assigned first.");
+  const available=await Slot.findOne({_id:slot,state:"Open",start:{$gt:new Date()}});
+  if(!available || !await Listing.exists({_id:available.listing,status:"Approved",enquiries:tenant})) return fail(res);
+  const result=await Slot.updateOne({_id:slot,state:"Open",start:{$gt:new Date()}},
+    {$set:{state:"Scheduled",tenant,consultant,client:client._id}});
+  if(!result.matchedCount) return fail(res);
+  if (!await Listing.exists({_id:available.listing,status:"Approved"}) ||
+      !await Client.exists({_id:client._id,assignedConsultant:consultant,tenantUser:tenant})) {
+    await Slot.updateOne({_id:slot,state:"Scheduled"},{$set:{state:"Cancelled",reserved:false}});
+    return fail(res);
+  }
+  res.json({success:true});
+}));
+
+router.post("/update",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>{
+  const input=z.discriminatedUnion("action",[
+    z.object({slot:id,action:z.literal("cancel")}),
+    z.object({slot:id,action:z.literal("remove")}),
+    z.object({slot:id,action:z.literal("complete")}),
+    z.object({slot:id,action:z.literal("feedback"),rating:z.number().int().min(1).max(5),feedback:z.string().trim().min(1).max(1500)}),
+  ]).safeParse(req.body);
+  if(!input.success) return fail(res,"Check the visit details.",400);
+  const action=input.data, {role,id:me}=req.user!;
+  const visit=await Slot.findById(action.slot);
+  if(!visit || (role==="Tenant" && String(visit.tenant)!==me) ||
+    (role==="Landlord" && String(visit.owner)!==me) ||
+    (role==="Consultant" && !await Client.exists({_id:visit.client,assignedConsultant:me}))) return fail(res);
+  const filter={_id:visit._id,state:visit.state};
+  if(action.action==="remove" && role==="Landlord" && visit.state==="Open"){
+    if(!(await Slot.deleteOne(filter)).deletedCount) return fail(res);
+  } else if(action.action==="cancel" && visit.state==="Scheduled"){
+    if(!(await Slot.updateOne(filter,{$set:{state:"Cancelled",reserved:false}})).matchedCount) return fail(res);
+  } else if(action.action==="complete" && role!=="Tenant" && role!=="Landlord" && visit.state==="Scheduled"){
+    if(visit.start.getTime()>Date.now()) return fail(res,"The visit has not started.");
+    if(!(await Slot.updateOne(filter,{$set:{state:"Completed",reserved:false}})).matchedCount) return fail(res);
+  } else if(action.action==="feedback" && role==="Tenant" && visit.state==="Completed"){
+    if(!(await Slot.updateOne({...filter,rating:{$exists:false}},{$set:{rating:action.rating,feedback:action.feedback}})).matchedCount)
+      return fail(res,"Feedback has already been submitted.");
+  } else return fail(res);
+  res.json({success:true});
+}));
+export default router;

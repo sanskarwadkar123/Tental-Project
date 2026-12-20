@@ -1583,10 +1583,10 @@ a {
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   margin: auto;
-  background: #151f2e !important;
-  border: 1px solid #30415a !important;
+  background: #fffdf8;
+  border: 1px solid #e1d6c3;
   border-radius: 14px !important;
-  box-shadow: 0 25px 80px rgb(0 0 0 / 55%) !important;
+  box-shadow: 0 20px 60px rgb(74 58 28 / 18%);
 }
 
 .ui-modal-header {
@@ -1597,18 +1597,18 @@ a {
   align-items: flex-start;
   justify-content: space-between;
   padding: 23px 25px !important;
-  background: #151f2e;
+  background: #fffdf8;
   border-bottom: 1px solid var(--border);
 }
 
 .ui-modal-header h2 {
-  color: #edf3ff !important;
+  color: #302b22;
   font-size: 19px !important;
   font-weight: 700 !important;
 }
 
 .ui-modal-header p {
-  color: #93a3ba !important;
+  color: #615747;
   font-size: 12px !important;
   line-height: 1.6;
 }
@@ -1618,11 +1618,11 @@ a {
 }
 
 .ui-modal-close {
-  width: 34px !important;
-  height: 34px !important;
-  color: #a9b8cc !important;
-  background: #202d40 !important;
-  border: 1px solid #34445a !important;
+  width: 44px !important;
+  height: 44px !important;
+  color: #4f442f !important;
+  background: #f7f2e9 !important;
+  border: 1px solid #d9cdb8 !important;
   border-radius: 8px !important;
 }
 
@@ -3171,3 +3171,28 @@ body,.app-shell,.main-area { background:#f6f2e9; color:#302b22; }
     flex-direction: column;
   }
 }
+
+/* Keep workspace actions reachable on narrow touch screens. */
+.overview-actions { flex-wrap:wrap; }
+.overview-metrics article>span {display:block;padding-right:22px}
+.page-content .ui-button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:8px}
+@media(max-width:900px){
+  .topbar .profile {display:flex; border:0; padding:0}
+  .topbar .profile-details,.topbar .profile-avatar {display:none}
+  .topbar .icon-button {width:44px;height:44px}
+  .topbar .breadcrumbs {min-width:0;overflow-wrap:anywhere}
+  .overview-heading {flex-wrap:wrap}
+  .overview-actions a {min-height:44px;text-align:center}
+}
+@media(max-width:600px){
+  .overview-actions a {flex:1 1 130px}
+  .overview-metrics article>svg {top:15px;right:12px}
+  .overview-metrics article>span {min-height:32px}
+  .crm-page .ui-card {padding:14px}
+  .crm-page input,.crm-page select,.auth-form input {font-size:16px;min-height:44px;max-width:100%}
+  .page-content .ui-button {min-height:44px}
+  .overview-panel-head h2 {overflow-wrap:anywhere}
+}
+.ui-modal-content {overflow-wrap:anywhere}
+.ui-modal-close {flex-shrink:0}
+.ui-modal-content .ui-button-danger {color:#942c27;background:#fce9e6}

@@ -1,5 +1,7 @@
 "use client";
 
+import { dashboardPath } from "@/lib/dashboard";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -58,6 +60,11 @@ export default function DashboardPage() {
   const [windowDays, setWindowDays] = useState(30);
 
   useEffect(() => {
+    if (!user) return;
+    if (user.role === "Landlord" || user.role === "Tenant") {
+      window.location.replace(dashboardPath(user.role));
+      return;
+    }
     let live = true;
     void Promise.all([
       getData<Client>("clients"), getData<Engagement>("engagements"), getData<Property>("properties"),
@@ -69,7 +76,7 @@ export default function DashboardPage() {
       if (live) setError(cause instanceof Error ? cause.message : "Workspace data could not be loaded.");
     }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, []);
+  }, [user]);
 
   const upcomingVisits = useMemo(() => visits.filter(item => isFuture(item.visitDate) && item.status !== "Cancelled").sort((a, b) => +new Date(a.visitDate) - +new Date(b.visitDate)).slice(0, 4), [visits]);
   const dueTasks = useMemo(() => tasks.filter(item => item.status !== "Completed" && isFuture(item.dueDate)).sort((a, b) => +new Date(a.dueDate || 0) - +new Date(b.dueDate || 0)).slice(0, 4), [tasks]);
@@ -90,6 +97,8 @@ export default function DashboardPage() {
             <p className="overview-subtitle">Here is the work that needs your attention.</p>
           </div>
           <div className="overview-actions">
+            {(user?.role === "Admin" || user?.role === "Super Admin") && <Link className="overview-secondary-action" href="/admin/dashboard">Review listings</Link>}
+            {user?.role === "Consultant" && <Link className="overview-secondary-action" href="/enquiries">Assigned enquiries</Link>}
             <Link className="overview-secondary-action" href="/crm"><Plus size={16} /> Add client</Link>
             <Link className="overview-primary-action" href="/engagements?new=1"><Plus size={16} /> New engagement</Link>
           </div>

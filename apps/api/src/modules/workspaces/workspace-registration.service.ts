@@ -9,6 +9,7 @@ import { sendWorkspaceVerificationEmail } from "../users/password-reset.mailer";
 import Workspace from "./workspace.model";
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
 type VerificationSender = (email: string, name: string, workspaceName: string, otp: string) => Promise<void>;
@@ -41,12 +42,17 @@ export async function createWorkspaceAccount(
   deliver: VerificationSender = sendWorkspaceVerificationEmail,
 ) {
   const existingUser = await User.findOne({ email: input.email }).select("_id");
-  if (existingUser) throw new Error("An account with this email already exists.");
+  if (existingUser) {
+    // Equalize password-hashing latency before rejecting to reduce timing side-channels.
+    await bcrypt.hash(input.password, 12);
+    throw new Error("An account with this email already exists.");
+  }
 
   const workspaceId = new Types.ObjectId();
   const ownerId = new Types.ObjectId();
+  const now = new Date();
   const otp = randomInt(0, 1_000_000).toString().padStart(6, "0");
-  const expiresAt = new Date(Date.now() + OTP_LIFETIME_MS);
+  const expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
   const passwordHash = await bcrypt.hash(input.password, 12);
 
   const workspace = await Workspace.create({
@@ -69,6 +75,7 @@ export async function createWorkspaceAccount(
       emailVerificationOtpHash: hashVerificationCode(String(ownerId), otp),
       emailVerificationOtpExpiresAt: expiresAt,
       emailVerificationOtpAttempts: 0,
+      emailVerificationOtpLastSentAt: now,
     });
     await deliver(input.email, input.ownerName, workspace.name, otp);
   } catch (error) {
@@ -88,18 +95,42 @@ export async function resendWorkspaceVerificationCode(
     email,
     status: "Inactive",
     emailVerificationOtpHash: { $exists: true },
-  }).select("+emailVerificationOtpHash +emailVerificationOtpExpiresAt +emailVerificationOtpAttempts workspaceId name");
+  }).select("+emailVerificationOtpHash +emailVerificationOtpExpiresAt +emailVerificationOtpAttempts +emailVerificationOtpLastSentAt workspaceId name");
 
   if (!user) return;
   const workspace = await Workspace.findOne({ _id: user.workspaceId, status: "PendingVerification" }).select("name");
   if (!workspace) return;
 
+  const now = new Date();
+  if (
+    user.emailVerificationOtpLastSentAt &&
+    now.getTime() - user.emailVerificationOtpLastSentAt.getTime() < OTP_RESEND_COOLDOWN_MS
+  ) {
+    return;
+  }
+
+  const previousHash = user.emailVerificationOtpHash;
+  const previousExpiresAt = user.emailVerificationOtpExpiresAt;
+  const previousAttempts = user.emailVerificationOtpAttempts;
+  const previousLastSentAt = user.emailVerificationOtpLastSentAt;
+
   const otp = randomInt(0, 1_000_000).toString().padStart(6, "0");
   user.emailVerificationOtpHash = hashVerificationCode(user.id, otp);
-  user.emailVerificationOtpExpiresAt = new Date(Date.now() + OTP_LIFETIME_MS);
+  user.emailVerificationOtpExpiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
   user.emailVerificationOtpAttempts = 0;
+  user.emailVerificationOtpLastSentAt = now;
   await user.save();
-  await deliver(email, user.name, workspace.name, otp);
+
+  try {
+    await deliver(email, user.name, workspace.name, otp);
+  } catch (error) {
+    user.emailVerificationOtpHash = previousHash;
+    user.emailVerificationOtpExpiresAt = previousExpiresAt;
+    user.emailVerificationOtpAttempts = previousAttempts;
+    user.emailVerificationOtpLastSentAt = previousLastSentAt;
+    await user.save();
+    throw error;
+  }
 }
 
 export async function verifyWorkspaceRegistration(email: string, otp: string) {

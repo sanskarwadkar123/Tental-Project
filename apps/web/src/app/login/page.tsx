@@ -1,5 +1,7 @@
 "use client";
 
+import { dashboardPath } from "@/lib/dashboard";
+
 import { FormEvent, useEffect, useState } from "react";
 import { Building2, Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -19,7 +21,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (ready && user) router.replace("/");
+    if (ready && user) router.replace(dashboardPath(user.role));
   }, [ready, user, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -29,7 +31,6 @@ export default function LoginPage() {
 
     try {
       await signIn(email.trim(), password);
-      router.replace("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to sign in.");
     } finally {
@@ -41,9 +42,9 @@ export default function LoginPage() {
     <main className="auth-page">
       <div className="auth-shell">
         <section className="auth-intro" aria-label="About the workspace">
-          <a className="auth-brand" href="/login" aria-label="Tenant Workspace home">
+          <a className="auth-brand" href="/login" aria-label="Ricozz home">
             <span className="auth-brand-mark"><Building2 size={21} strokeWidth={1.8} /></span>
-            <span>Tenant<span className="auth-brand-light">Workspace</span></span>
+            <span>RICOZZ</span>
           </a>
 
           <div className="auth-intro-copy">
@@ -70,8 +71,8 @@ export default function LoginPage() {
 
         <section className="auth-panel" aria-labelledby="login-heading">
           <div className="auth-card">
-            <p className="auth-mobile-eyebrow">TENANT WORKSPACE</p>
-            <p className="auth-form-kicker">YOUR WORKSPACE</p>
+            <p className="auth-mobile-eyebrow">RICOZZ</p>
+            <p className="auth-form-kicker">RICOZZ · COMMERCIAL REAL ESTATE</p>
             <h2 id="login-heading">Welcome back</h2>
             <p className="auth-subtitle">Sign in with your work account to continue.</p>
 
@@ -114,7 +115,7 @@ export default function LoginPage() {
               </div>
               <Button type="submit" loading={submitting} className="auth-submit">
                 {!submitting && <LockKeyhole size={16} />}
-                {submitting ? "Signing in…" : "Sign in to workspace"}
+                {submitting ? "Signing in…" : "Sign in"}
               </Button>
             </form>
 
@@ -122,7 +123,7 @@ export default function LoginPage() {
               <ShieldCheck size={15} />
               <span>Your account is protected by your workspace access.</span>
             </div>
-            <p className="auth-help">Need access? Contact your workspace administrator.</p>
+            <p className="auth-help">Need access? Ask your Ricozz contact for an invitation.</p>
             <p className="auth-help">New company? <Link href="/create-workspace">Create a workspace</Link></p>
           </div>
         </section>

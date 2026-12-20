@@ -1,0 +1,7 @@
+.queue.queue{grid-template-columns:repeat(auto-fit,minmax(min(100%,415px),1fr));align-items:start}
+.queue article{min-width:0}
+.queue article form{margin:16px 0;padding:14px;background:#faf9f5;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.queue h2{margin-bottom:10px}
+.slot{border-top:1px solid #e8e3d9;padding:18px 0 4px;margin-top:18px}
+.slot small{margin-bottom:12px}
+.notice:not(:empty){position:sticky;top:8px;z-index:1;background:#fff4d6;padding:14px;border:1px solid #e9ce8c;border-radius:12px}

@@ -476,6 +476,14 @@ export async function addNegotiationOffer(
       return;
     }
 
+    if (req.user.role === "Tenant" && negotiation.status === "Draft") {
+      res.status(403).json({
+        success: false,
+        message: "Offers cannot be submitted on a draft negotiation.",
+      });
+      return;
+    }
+
     const terms = parsed.data.terms;
 
     if (

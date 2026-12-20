@@ -7,6 +7,7 @@ export type UserRole =
   | "Manager"
   | "Consultant"
   | "Analyst"
+  | "Landlord"
   | "Tenant";
 
 export type UserStatus = "Active" | "Inactive";
@@ -22,12 +23,14 @@ export interface IUser {
   emailVerificationOtpHash?: string;
   emailVerificationOtpExpiresAt?: Date;
   emailVerificationOtpAttempts?: number;
+  emailVerificationOtpLastSentAt?: Date;
   lastLoginAt?: Date;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
   passwordResetOtpHash?: string;
   passwordResetOtpExpiresAt?: Date;
   passwordResetOtpAttempts?: number;
+  passwordResetOtpLastSentAt?: Date;
   tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -63,6 +66,7 @@ const userSchema = new Schema<IUser>(
         "Manager",
         "Consultant",
         "Analyst",
+        "Landlord",
         "Tenant",
       ],
       required: true,
@@ -77,6 +81,7 @@ const userSchema = new Schema<IUser>(
     emailVerificationOtpHash: { type: String, select: false },
     emailVerificationOtpExpiresAt: { type: Date, select: false },
     emailVerificationOtpAttempts: { type: Number, select: false, default: 0 },
+    emailVerificationOtpLastSentAt: { type: Date, select: false },
     lastLoginAt: {
       type: Date,
     },
@@ -100,6 +105,10 @@ const userSchema = new Schema<IUser>(
       type: Number,
       select: false,
       default: 0,
+    },
+    passwordResetOtpLastSentAt: {
+      type: Date,
+      select: false,
     },
     tokenVersion: {
       type: Number,

@@ -1,0 +1,217 @@
+import { Router, type Request, type Response, type RequestHandler } from "express";
+import { Listing } from "./listing.model";
+import sharp from "sharp";
+import multer from "multer";
+import { z } from "zod";
+import { requireRoles } from "../users/auth.middleware";
+import visits, { Slot } from "./visits.routes";
+
+const submission = z.object({
+  title: z.string().trim().min(2).max(100),
+  city: z.string().trim().min(2).max(80),
+  locality: z.string().trim().max(100).optional(),
+  description: z.string().trim().max(1500).optional(),
+  furnishing: z.enum(["Furnished", "Semi-furnished", "Unfurnished", ""]).optional(),
+  area: z.number().int().positive().max(100000000),
+  rent: z.number().int().positive().max(10000000000),
+}).strict();
+const version = z.number().int().nonnegative();
+const edit = submission.extend({ version });
+const withdraw = z.object({ version }).strict();
+const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) }).strict();
+const router = Router();
+router.use("/visits", visits);
+const fields = "title city area rent status createdAt __v locality furnishing description photos._id";
+
+function handle(action: (req: Request, res: Response) => Promise<void>): RequestHandler {
+  return (req, res, next) => { action(req, res).catch(next); };
+}
+router.param("id", (_req, res, next, id) => {
+  if (/^[a-f0-9]{24}$/i.test(id)) next();
+  else res.status(400).json({ message: "Invalid listing ID." });
+});
+
+const viewers = requireRoles("Admin", "Super Admin", "Tenant", "Landlord");
+function visibility(req: Request) {
+  const { role, id } = req.user!;
+  return role === "Landlord" ? { owner: id } : role === "Tenant" ? { status: "Approved" } : {};
+}
+
+router.get(["/", "/:id"], viewers, handle(async (req, res) => {
+  const { role, id } = req.user!;
+  const scope = { ...visibility(req), ...(req.params.id ? { _id: req.params.id } : {}) };
+  function send(rows: unknown[]) {
+    if (req.params.id && !rows.length) {
+      res.status(404).json({ message: "This property is unavailable." });
+      return;
+    }
+    res.set("Cache-Control", "private, no-store").json({ data: req.params.id ? rows[0] : rows });
+  }
+  const query = Listing.find(scope).sort({ createdAt: -1 }).select(fields);
+  if (role === "Tenant") {
+    const rows = await query.select("enquiries").lean();
+    send(rows.map(({ enquiries, ...row }) => ({
+      ...row, enquired: enquiries.some(value => String(value) === id),
+    })));
+    return;
+  }
+  if (role !== "Landlord") {
+    query.select("owner enquiries").populate("owner enquiries", "name email");
+  }
+  send(await query.lean());
+}));
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 4 * 1024 * 1024, fields: 1, fieldSize: 16 },
+}).single("photo");
+
+router.param("photo", (_req, res, next, value) => {
+  if (/^[a-f0-9]{24}$/i.test(value)) next();
+  else res.status(400).json({ message: "Invalid photo ID." });
+});
+
+router.get("/:id/photos/:photo", viewers, handle(async (req, res) => {
+  const listing = await Listing.findOne({
+    ...visibility(req), _id: req.params.id, "photos._id": req.params.photo,
+  }).select("photos.$");
+  const photo = listing?.photos[0];
+  const bytes = req.query.size === "small" ? photo?.thumbnail : photo?.image;
+  if (!bytes) {
+    res.status(404).json({ message: "Photo unavailable." });
+    return;
+  }
+  res.set("Cache-Control", "private, no-store").type("image/jpeg").send(bytes);
+}));
+
+// Keep the image and its review state in one atomic update. Eight bounded
+// images plus thumbnails fit within the MongoDB document size limit.
+router.post("/:id/photos", requireRoles("Landlord"), upload, handle(async (req, res) => {
+  const file = req.file;
+  const revision = z.coerce.number().int().nonnegative().safeParse(req.body?.version);
+  if (!revision.success || !file || !["image/jpeg","image/png","image/webp"].includes(file.mimetype)) {
+    res.status(400).json({ message: "Select a JPEG, PNG or WebP image." });
+    return;
+  }
+  const filter = { _id: req.params.id, owner: req.user!.id, __v: revision.data,
+    status: { $ne: "Withdrawn" }, "photos.7": { $exists: false } };
+  if (!await Listing.exists(filter)) {
+    res.status(409).json({ message: "Listing changed, unavailable or already has eight photos. Refresh the page." });
+    return;
+  }
+  let image: Buffer, thumbnail: Buffer;
+  try {
+    const source = sharp(file.buffer, { limitInputPixels: 25000000, failOn: "warning" });
+    const meta = await source.metadata();
+    if (!["jpeg","png","webp"].includes(meta.format) || "image/"+meta.format !== file.mimetype || (meta.pages || 1) > 1) {
+      throw new Error("Unsupported format");
+    }
+    image = await source.rotate().resize(1600, 1200, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" }).jpeg({ quality: 80 }).toBuffer();
+    thumbnail = await sharp(image).resize(480, 300, { withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer();
+    if (image.length + thumbnail.length > 1600000) throw new Error("Image too large");
+  } catch {
+    res.status(400).json({ message: "Use a valid still image up to 25 megapixels. Try a smaller photo." });
+    return;
+  }
+  const result = await Listing.updateOne(filter, {
+    $push: { photos: { image, thumbnail } }, $set: { status: "Pending" }, $inc: { __v: 1 },
+  });
+  if (!result.matchedCount) {
+    res.status(409).json({ message: "Listing changed. Refresh and try again." });
+    return;
+  }
+  res.status(201).json({ version: revision.data + 1 });
+}));
+
+router.delete("/:id/photos/:photo", requireRoles("Landlord"), handle(async (req, res) => {
+  const parsed = withdraw.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Refresh the page before removing photos." });
+    return;
+  }
+  const result = await Listing.updateOne({
+    _id: req.params.id, owner: req.user!.id, __v: parsed.data.version,
+    status: { $ne: "Withdrawn" }, "photos._id": req.params.photo,
+  }, { $pull: { photos: { _id: req.params.photo } }, $set: { status: "Pending" }, $inc: { __v: 1 } });
+  if (!result.matchedCount) {
+    res.status(409).json({ message: "Photo unavailable or listing changed. Refresh and try again." });
+    return;
+  }
+  res.json({ success: true });
+}));
+
+router.post("/", requireRoles("Landlord"), handle(async (req, res) => {
+  const parsed = submission.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Check the property name, city, area and monthly rent." });
+    return;
+  }
+  const listing = await Listing.create({ ...parsed.data, owner: req.user!.id });
+  res.status(201).json({ id: listing.id });
+}));
+
+// A stale review must never publish details the admin has not seen.
+router.put("/:id", requireRoles("Landlord"), handle(async (req, res) => {
+  const parsed = edit.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Check the listing details and reload if necessary." });
+    return;
+  }
+  const { version, ...details } = parsed.data;
+  const result = await Listing.updateOne(
+    { _id: req.params.id, owner: req.user!.id, __v: version, status: { $ne: "Withdrawn" } },
+    { $set: { ...details, status: "Pending" }, $inc: { __v: 1 } },
+  );
+  if (!result.matchedCount) {
+    res.status(409).json({ message: "Listing changed or unavailable. Refresh before editing." });
+    return;
+  }
+  res.json({ success: true });
+}));
+
+router.post("/:id/withdraw", requireRoles("Landlord"), handle(async (req, res) => {
+  const parsed = withdraw.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Refresh before withdrawing this listing." });
+    return;
+  }
+  const result = await Listing.updateOne(
+    { _id: req.params.id, owner: req.user!.id, __v: parsed.data.version, status: { $ne: "Withdrawn" } },
+    { $set: { status: "Withdrawn" }, $inc: { __v: 1 } },
+  );
+  if (!result.matchedCount) {
+    res.status(409).json({ message: "Listing changed or unavailable. Refresh before withdrawing." });
+    return;
+  }
+  await Slot.updateMany({listing:req.params.id,state:{$in:["Open","Scheduled"]}},
+    {$set:{state:"Cancelled",reserved:false}});
+  res.json({ success: true });
+}));
+
+router.patch("/:id", requireRoles("Admin", "Super Admin"), handle(async (req, res) => {
+  const parsed = decision.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Choose approve or reject." });
+    return;
+  }
+  const result = await Listing.updateOne({ _id: req.params.id, status: "Pending", __v: parsed.data.version }, { $set: {status: parsed.data.status}, $inc: {__v: 1} });
+  if (!result.matchedCount) {
+    res.status(409).json({ message: "The listing changed. Review the latest details. Refresh the page." });
+    return;
+  }
+  res.json({ success: true });
+}));
+
+router.post("/:id/enquiries", requireRoles("Tenant"), handle(async (req, res) => {
+  const result = await Listing.updateOne(
+    { _id: req.params.id, status: "Approved" },
+    { $addToSet: { enquiries: req.user!.id } },
+  );
+  if (!result.matchedCount) {
+    res.status(404).json({ message: "This listing is unavailable." });
+    return;
+  }
+  res.json({ success: true });
+}));
+export default router;

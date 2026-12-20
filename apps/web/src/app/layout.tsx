@@ -3,7 +3,7 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Tenant Workspace",
+  title: "Ricozz | Commercial Real Estate",
   description: "Commercial real estate tenant representation workspace"
 };
 

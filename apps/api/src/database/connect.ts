@@ -27,6 +27,8 @@ const workspaceIndexedModels = [
   Activity,
 ];
 
+let connectionPromise: Promise<void> | undefined;
+
 async function migrateWorkspaceScopedUniqueIndex(
   collection: mongoose.Collection,
   field: string,
@@ -46,7 +48,7 @@ async function migrateWorkspaceScopedUniqueIndex(
   }
 }
 
-export async function connectDatabase(): Promise<void> {
+async function initializeDatabase(): Promise<void> {
   if (!env.mongoUri) {
     console.warn("MONGODB_URI is not configured. Starting API without database connection.");
     return;
@@ -71,4 +73,17 @@ export async function connectDatabase(): Promise<void> {
   ]);
   await Promise.all(workspaceIndexedModels.map(model => model.createIndexes()));
   console.log("MongoDB connected.");
+}
+
+export function connectDatabase(): Promise<void> {
+  if (mongoose.connection.readyState === 1) {
+    return Promise.resolve();
+  }
+  if (!connectionPromise) {
+    connectionPromise = initializeDatabase().catch(error => {
+      connectionPromise = undefined;
+      throw error;
+    });
+  }
+  return connectionPromise;
 }

@@ -1,0 +1,72 @@
+.page{max-width:1200px;margin:auto;padding:20px clamp(16px,4vw,48px) 60px;color:#24251f;overflow-wrap:anywhere}
+.page *{box-sizing:border-box}
+.page header,.page footer,.heading,.tools,.page nav,.page strong,.page small,.page button,.tools label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.page header{margin-bottom:40px;padding-bottom:18px;border-bottom:1px solid #dedbd2;gap:18px}
+.page strong{letter-spacing:.16em;margin-right:auto}
+.page a{font-size:14px;font-weight:600;color:#675022}
+.page h1{font-size:clamp(32px,5vw,48px);line-height:1.12;letter-spacing:-.045em;margin:8px 0}
+.page h2{font-size:22px;letter-spacing:-.025em;margin:16px 0 0}
+.page small{color:#76571c;font-weight:600;gap:5px}
+.heading,.tools{justify-content:space-between}
+.page dl{display:grid;grid-template-columns:repeat(3,1fr);background:#242921;color:#fff;border-radius:18px;padding:24px 0;margin:22px 0 28px}
+.page dl div{padding:0 clamp(10px,3vw,36px);border-left:1px solid #ffffff33}
+.page dt{font-size:14px;color:#f3e9ce}
+.page dd{margin:5px 0 0;font-size:34px;font-weight:600}
+.page section,.page form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}
+.page article,.page form{padding:22px;background:white;border:1px solid #dedbd2;border-radius:16px}
+.page form{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-bottom:24px}
+.page form :is(h2,p,footer){grid-column:1/-1;margin:0}
+.page label,.page summary{font-size:14px;font-weight:600}
+.page input,.page button,.tools label{padding:12px 15px;border:1px solid #cec7b6;border-radius:10px;font:inherit}
+.page input{display:block;margin-top:8px;width:100%;background:white;color:inherit}
+.page button{background:#f2ce7c;border-color:transparent;cursor:pointer;color:#292413;font-weight:600;font-size:14px;justify-content:center;gap:6px}
+.page button.secondary,.tools label{background:white;border-color:#dedbd2}
+.tools label{flex:1;flex-wrap:nowrap;padding:0 12px}
+.tools input{margin:0;min-width:0;padding-inline:0;border:0}
+.page nav{margin:18px 0;gap:4px}
+.page nav button{background:transparent;font-size:13px;padding:9px 12px}
+.page button:hover{background:#f7e6bd}
+.page nav button[aria-pressed=true]{background:#242921;color:white}
+.page button:disabled{opacity:.6;cursor:default}
+.page p{margin:14px 0;line-height:1.5;color:#55574e}
+.page summary{cursor:pointer;padding-top:16px}
+.page span[data-state]{padding:5px 10px;border-radius:20px;background:#f3f2ef;font-size:12px;font-weight:600}
+.page span[data-state=Approved]{background:#def3e7;color:#185733}
+.page span[data-state=Pending]{background:#fff1ce;color:#78520a}
+.page span[data-state=Rejected]{background:#ffebeb;color:#913535}
+@media(max-width:560px){.page header{gap:10px;margin-bottom:24px}.page dt{font-size:12px;min-height:34px}.page dd{font-size:26px}.page dl{padding:16px 0}.page article{padding:16px}.page button{padding:11px}.page header strong{width:100%}}
+.page select,.page textarea{display:block;margin-top:8px;width:100%;padding:12px;border:1px solid #cec7b6;border-radius:10px;background:white;color:inherit;font:inherit}
+.page textarea{min-height:100px;resize:vertical}
+.wide{grid-column:1/-1}
+.filters>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px;align-items:end;padding:20px;background:#fff;border-radius:14px;margin-top:12px}
+.filters input[type=checkbox]{display:inline-block;width:auto}
+.cover,.hero{width:100%;display:block;border-radius:10px;margin-bottom:16px;object-fit:cover;aspect-ratio:16/10}
+.hero{object-fit:contain;background:#f5f3ef}
+.strip{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.strip button{padding:2px;width:72px;background:white}
+.strip button[aria-pressed=true]{border:2px solid #93641c}
+.strip img{margin:0;border-radius:6px}
+.page a.detailLink{display:inline-block;margin-bottom:18px;text-decoration:underline;text-underline-offset:3px}
+.page article,.page label,.page input{min-width:0}
+.page dl dd{font-size:clamp(16px,2.5vw,32px)}
+
+.page a.detailLink,.page header a {display:inline-flex;align-items:center;gap:4px}
+.page :is(a,button,summary,input,select,textarea):focus-visible {outline:3px solid #805b18;outline-offset:3px}
+.page small {font-size:13px}
+.page header strong {font-weight:750}
+.page article {min-width:0}
+@media(max-width:600px){
+  .page header {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .page header strong {grid-column:1}
+  .page header button {grid-column:2;grid-row:1;justify-self:end}
+  .page header a,.page a.detailLink,.page summary,.page button {min-height:44px}
+  .page header a {font-size:13px}
+  .page input,.page select,.page textarea {font-size:16px}
+  .page nav button {padding:8px 10px}
+  .page .tools label {flex:1 1 200px;min-width:0}
+  .tools button {flex:1 0 auto}
+  .page form {padding:16px}
+  .page article form {grid-template-columns:minmax(0,1fr)}
+  .page dl div {min-width:0}
+  .page dl dd {line-height:1.3}
+}

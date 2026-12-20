@@ -1,3 +1,4 @@
+import listingRoutes from "./modules/listings/listing.routes";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -12,6 +13,7 @@ import invitationRoutes from "./modules/users/invitation.routes";
 import workspaceRoutes from "./modules/workspaces/workspace.routes";
 import userRoutes from "./modules/users/user.routes";
 import { requireAuth } from "./modules/users/auth.middleware";
+import { connectDatabase } from "./database/connect";
 
 import clientRoutes from "./modules/clients/client.routes";
 import engagementRoutes from "./modules/engagements/engagement.routes";
@@ -29,6 +31,7 @@ import activityRoutes from "./modules/tasks-activities/activity.routes";
 import reportRoutes from "./modules/reports/report.routes";
 
 const app = express();
+app.set("trust proxy", 1);
 
 // ============================================
 // GLOBAL MIDDLEWARE
@@ -51,6 +54,21 @@ app.get("/api/v1", (_req, res) => {
 });
 
 app.use("/api/v1/health", healthRoutes);
+app.use("/api/v1", async (_req, res, next) => {
+  if (!env.mongoUri) {
+    res.status(503).json({
+      success: false,
+      message: "The API database is not configured.",
+    });
+    return;
+  }
+  try {
+    await connectDatabase();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/invitations", invitationRoutes);
 app.use("/api/v1/workspaces", workspaceRoutes);
@@ -64,6 +82,15 @@ if (env.devEmailCapture) {
 // ============================================
 
 app.use("/api/v1", requireAuth);
+app.use("/api/v1/listings", listingRoutes);
+// Landlords have no access to internal business modules.
+app.use("/api/v1", (req, res, next) => {
+  if (req.user?.role === "Landlord") {
+    res.status(403).json({ success: false, message: "Landlord access is limited to listings." });
+    return;
+  }
+  next();
+});
 
 // ============================================
 // PROTECTED BUSINESS ROUTES
@@ -115,7 +142,7 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
       success: false,
       message:
         err.code === "LIMIT_FILE_SIZE"
-          ? "File exceeds the maximum upload size of 10 MB."
+          ? "File exceeds the maximum upload size of 4 MB."
           : "Invalid file upload request.",
     });
     return;

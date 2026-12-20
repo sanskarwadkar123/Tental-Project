@@ -1,0 +1,195 @@
+"use client";
+
+import { dashboardPath } from "@/lib/dashboard";
+import { Building2, Plus, Search, RefreshCw, MapPin, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { request, type Listing } from "./data";
+import Photo from "./photo";
+
+const initial = { city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
+const furnishings = ["Furnished", "Semi-furnished", "Unfurnished"];
+import styles from "./listings.module.css";
+
+export default function Listings() {
+  const { ready, user, signOut } = useAuth();
+  const [rows, setRows] = useState<Listing[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState("");
+  const [editor, setEditor] = useState<Listing | "new" | null>(null);
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(initial);
+  const [reload, setReload] = useState(0);
+  const owner = user?.role === "Landlord";
+  const client = user?.role === "Tenant";
+  const admin = user?.role === "Admin" || user?.role === "Super Admin";
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!user) { window.location.replace("/login"); return; }
+    if (!admin && !owner && !client) { window.location.replace("/"); return; }
+    if (location.pathname !== dashboardPath(user.role)) {
+      window.location.replace(dashboardPath(user.role));
+      return;
+    }
+    let active = true;
+    setBusy(true);
+    setMessage("");
+    request().then(result => { if (active) setRows(result.data); })
+      .catch(error => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [ready, user, admin, owner, client, reload]);
+
+  async function save(path: string, method: string, note: string, body?: object, form?: HTMLFormElement) {
+    setBusy(true);
+    setMessage("");
+    let saved = false;
+    try {
+      await request(path, method, body);
+      saved = true;
+      if (form) {
+        setEditor(null);
+        setSearch("");
+        setFilters(initial);
+        setFilter("Pending");
+      }
+      setRows((await request()).data);
+      setMessage(note);
+    } catch (error) {
+      setMessage(saved ? "Saved. Refresh to see the latest listings." : error instanceof Error ? error.message : "Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  if (!user || !(admin || owner || client)) return <p>Checking access…</p>;
+  const editing = editor === "new" ? null : editor;
+  const tabs = client ? ["All", "Enquired", "Uncontacted"]
+    : ["All", "Pending", "Approved", "Rejected", "Withdrawn", ...(admin ? ["With enquiries"] : [])];
+  function matches(row: Listing, tab: string) {
+    if (tab === "Enquired") return !!row.enquired;
+    if (tab === "Uncontacted") return !row.enquired;
+    if (tab === "With enquiries") return !!row.enquiries?.length;
+    return tab === "All" || row.status === tab;
+  }
+  const cities = Array.from(new Set(rows.map(row => row.city))).sort();
+  const invalidRange = (filters.maxRent && +filters.minRent > +filters.maxRent) ||
+    (filters.maxArea && +filters.minArea > +filters.maxArea);
+  const visible = rows.filter(row => matches(row, filter) &&
+    (!filters.city || row.city === filters.city) &&
+    (!filters.furnishing || row.furnishing === filters.furnishing) &&
+    (!filters.photos || row.photos?.length) &&
+    row.rent >= +filters.minRent && (!filters.maxRent || row.rent <= +filters.maxRent) &&
+    row.area >= +filters.minArea && (!filters.maxArea || row.area <= +filters.maxArea) &&
+    [row.title, row.city, row.locality, row.description, row.owner?.name, row.owner?.email]
+      .join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+  if (filters.sort === "Lowest rent") visible.sort((a,b) => a.rent-b.rent);
+  if (filters.sort === "Highest rent") visible.sort((a,b) => b.rent-a.rent);
+  if (filters.sort === "Largest area") visible.sort((a,b) => b.area-a.area);
+  if (filters.sort === "Lowest rent per sq ft") visible.sort((a,b) => a.rent/a.area-b.rent/b.area);
+  const count = (tab: string) => rows.filter(row => matches(row, tab)).length;
+  const stats = client
+    ? [["Available offices", rows.length], ["Enquiries sent", count("Enquired")], ["Cities", new Set(rows.map(row => row.city.toLowerCase())).size]]
+    : admin ? [["Awaiting review", count("Pending")], ["Published", count("Approved")], ["Client enquiries", rows.reduce((n,r) => n + (r.enquiries?.length || 0),0)]]
+    : [["Published", count("Approved")], ["Under review", count("Pending")], ["Rejected", count("Rejected")]];
+  function openEditor(value: Listing | "new") {
+    setEditor(value);
+    setMessage("");
+    window.scrollTo({ top: 0 });
+  }
+  return <main className={styles.page}>
+    <header>
+      <strong><Building2 size={21}/> RICOZZ</strong>
+      <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
+      {admin && <><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
+      {client && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
+      <button className={styles.secondary} onClick={signOut}>Sign out</button>
+    </header>
+    <div className={styles.heading}>
+      <div>
+        <small>{owner ? "Landlord" : client ? "Client" : "Admin"} dashboard · {user.name}</small>
+        <h1>{owner ? "My properties" : client ? "Find an office" : "Listing reviews"}</h1>
+      </div>
+      {owner && !editor && <button disabled={busy} onClick={() => openEditor("new")}><Plus size={18}/>Add property</button>}
+    </div>
+    <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>
+    {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = new FormData(form);
+      void save(editing ? "/"+editing._id : "", editing ? "PUT" : "POST", "Submitted for review.", {
+        title: values.get("title"), city: values.get("city"),
+        locality: values.get("locality"), furnishing: values.get("furnishing"), description: values.get("description"),
+        area: Number(values.get("area")), rent: Number(values.get("rent")),
+        ...(editing ? { version: editing.__v } : {}),
+      }, form);
+    }}>
+      <h2>{editing ? "Edit property" : "New property"}</h2>
+      {editing && <p>Saving hides this office from clients until Ricozz approves the changes. Existing enquiries stay on file.</p>}
+      <label>Property name<input autoFocus name="title" defaultValue={editing?.title} required minLength={2} maxLength={100}/></label>
+      <label>City<input name="city" defaultValue={editing?.city} required minLength={2} maxLength={80}/></label>
+      <label>Area (sq ft)<input name="area" defaultValue={editing?.area} type="number" min={1} max={100000000} required/></label>
+      <label>Monthly rent (₹)<input name="rent" defaultValue={editing?.rent} type="number" min={1} max={10000000000} required/></label>
+      <label>Locality<input name="locality" defaultValue={editing?.locality} maxLength={100}/></label>
+      <label>Furnishing<select name="furnishing" defaultValue={editing?.furnishing || ""}><option value="">Unspecified</option>{furnishings.map(item => <option key={item}>{item}</option>)}</select></label>
+      <label className={styles.wide}>Description<textarea name="description" maxLength={1500} defaultValue={editing?.description} placeholder="Layout, amenities and transport links. Omit private contact details."/></label>
+      <p>After saving, open the property details to add photos.</p>
+      <footer><button disabled={busy}>{editing ? "Save and resubmit" : "Submit for review"}</button>
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditor(null)}>Cancel</button></footer>
+    </form>}
+    <div className={styles.tools}>
+      <label><Search size={18}/><input type="search" aria-label="Search properties" placeholder={admin ? "Property, city or landlord" : "Property or city"} value={search} onChange={e => setSearch(e.target.value)}/></label>
+      <button className={styles.secondary} disabled={busy || !!editor} onClick={() => setReload(n => n+1)}><RefreshCw size={15}/>Refresh</button>
+    </div>
+    <details className={styles.filters}>
+      <summary>Advanced filters · {visible.length} {visible.length === 1 ? "result" : "results"}</summary>
+      <div>
+        <label>City<select value={filters.city} onChange={e=>setFilters({...filters,city:e.target.value})}><option value="">Any city</option>{cities.map(city=><option key={city}>{city}</option>)}</select></label>
+        <label>Furnishing<select value={filters.furnishing} onChange={e=>setFilters({...filters,furnishing:e.target.value})}><option value="">Any furnishing</option>{furnishings.map(item=><option key={item}>{item}</option>)}</select></label>
+        {(["minRent","maxRent","minArea","maxArea"] as const).map((key,i) => <label key={key}>
+          {["Min rent (₹)","Max rent (₹)","Min area (sq ft)","Max area (sq ft)"][i]}
+          <input type="number" min="0" value={filters[key]} onChange={e=>setFilters({...filters,[key]:e.target.value})}/>
+        </label>)}
+        <label>Sort by<select value={filters.sort} onChange={e=>setFilters({...filters,sort:e.target.value})}>{["Newest","Lowest rent","Highest rent","Largest area","Lowest rent per sq ft"].map(item=><option key={item}>{item}</option>)}</select></label>
+        <label><input type="checkbox" checked={filters.photos} onChange={e=>setFilters({...filters,photos:e.target.checked})}/> With photos only</label>
+        <button className={styles.secondary} onClick={()=>{setFilters(initial);setSearch("");setFilter("All");}}>Reset filters</button>
+      </div>
+      {invalidRange && <p role="alert">The minimum cannot exceed the maximum.</p>}
+    </details>
+    <nav aria-label="Filter properties">{tabs.map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab} · {count(tab)}</button>)}</nav>
+    {client && <p>Sending an enquiry shares your name and email with Ricozz.</p>}
+    <p role="status">{busy ? "Updating listings…" : message}</p>
+    {!busy && !visible.length && <p>{!rows.length && owner ? "Add your first property to submit it for review." : "No properties match this view."}</p>}
+    <section>{visible.map(row => <article key={row._id}>
+      {row.photos?.length ? <Link href={"/listings/"+row._id}><Photo id={row._id} photo={row.photos[0]._id} alt={row.title} small/></Link> : null}
+      <div className={styles.heading}>
+        <small><MapPin size={15}/>{[row.locality,row.city].filter(Boolean).join(", ")}</small>
+        <span data-state={row.status}>{client ? "Available" : row.status}</span>
+      </div>
+      <h2>{row.title}</h2>
+      <p>{row.area.toLocaleString("en-IN")} sq ft · ₹{row.rent.toLocaleString("en-IN")} / month</p>
+      <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
+      {owner && row.status !== "Withdrawn" && <footer>
+        <button disabled={busy || !!editor} onClick={() => openEditor(row)}>Edit property</button>
+        <button className={styles.secondary} disabled={busy || !!editor} onClick={() => {
+          if (window.confirm("Withdraw "+row.title+"? Clients will no longer see it. This cannot be undone. Existing enquiries will be retained. Scheduled listing visits will be cancelled.")) {
+            void save("/"+row._id+"/withdraw","POST","Property withdrawn.",{version:row.__v});
+          }
+        }}>Withdraw</button>
+      </footer>}
+      {admin && row.owner && <p>Landlord · {row.owner.name}<br/>{row.owner.email}</p>}
+      {admin && row.status === "Pending" && <footer>
+        <button disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing approved.",{status:"Approved",version:row.__v})}>Approve</button>
+        <button className={styles.secondary} disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing rejected.",{status:"Rejected",version:row.__v})}>Reject</button>
+      </footer>}
+      {admin && !!row.enquiries?.length && <details open={filter === "With enquiries"}>
+        <summary>Client enquiries ({row.enquiries.length})</summary>
+        {row.enquiries.map(contact => <p key={contact.email}>{contact.name}<br/><a href={"mailto:"+contact.email}>{contact.email}</a></p>)}
+      </details>}
+      {client && <button disabled={busy || row.enquired} onClick={() => save("/"+row._id+"/enquiries","POST","Enquiry sent to Ricozz.")}>
+        {row.enquired ? "Enquiry sent" : "Send enquiry"}
+      </button>}
+    </article>)}</section>
+  </main>;
+}

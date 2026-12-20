@@ -1,7 +1,9 @@
 import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import DocumentModel from "./document.model";
 import {
@@ -13,6 +15,11 @@ import {
   createDocumentSchema,
   updateDocumentSchema,
 } from "./document.validation";
+import {
+  readStoredDocument,
+  removeStoredDocument,
+  storeDocument,
+} from "./document.storage";
 
 function publicDocument<T extends { toObject?: () => Record<string, unknown> }>(
   document: T
@@ -22,6 +29,7 @@ function publicDocument<T extends { toObject?: () => Record<string, unknown> }>(
       ? document.toObject()
       : { ...document };
   delete result.storagePath;
+  delete result.storageId;
   return result;
 }
 
@@ -43,8 +51,6 @@ export async function uploadDocument(
     const validation = createDocumentSchema.safeParse(req.body);
 
     if (!validation.success) {
-      await fs.unlink(req.file.path).catch(() => undefined);
-
       res.status(400).json({
         success: false,
         message: "Invalid document information.",
@@ -61,7 +67,6 @@ export async function uploadDocument(
         "write"
       );
       if (!allowed) {
-        await fs.unlink(req.file.path).catch(() => undefined);
         res.status(404).json({
           success: false,
           message: "Related record not found.",
@@ -73,7 +78,6 @@ export async function uploadDocument(
       req.user?.role !== "Admin" &&
       req.user?.role !== "Manager"
     ) {
-      await fs.unlink(req.file.path).catch(() => undefined);
       res.status(400).json({
         success: false,
         message: "A permitted related record is required.",
@@ -81,14 +85,34 @@ export async function uploadDocument(
       return;
     }
 
-    const document = await DocumentModel.create({
-      ...validation.data,
-      originalName: path.basename(req.file.originalname),
-      storedName: req.file.filename,
-      mimeType: req.file.mimetype,
-      size: req.file.size,
-      storagePath: req.file.path,
-    });
+    if (!req.file.buffer) {
+      res.status(400).json({
+        success: false,
+        message: "The uploaded file could not be read.",
+      });
+      return;
+    }
+
+    const storageId = await storeDocument(
+      req.file.buffer,
+      path.basename(req.file.originalname),
+      req.file.mimetype,
+    );
+
+    let document;
+    try {
+      document = await DocumentModel.create({
+        ...validation.data,
+        originalName: path.basename(req.file.originalname),
+        storedName: `${storageId}${path.extname(req.file.originalname).toLowerCase()}`,
+        mimeType: req.file.mimetype,
+        size: req.file.size,
+        storageId,
+      });
+    } catch (error) {
+      await removeStoredDocument(storageId).catch(() => undefined);
+      throw error;
+    }
 
     res.status(201).json({
       success: true,
@@ -96,10 +120,6 @@ export async function uploadDocument(
       data: publicDocument(document),
     });
   } catch (error) {
-    if (req.file?.path) {
-      await fs.unlink(req.file.path).catch(() => undefined);
-    }
-
     next(error);
   }
 }
@@ -240,7 +260,7 @@ export async function downloadDocument(
 
     const scope = await documentScope(req);
     const document = scope
-      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath")
+      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath +storageId")
       : null;
 
     if (!document) {
@@ -251,9 +271,8 @@ export async function downloadDocument(
       return;
     }
 
-    try {
-      await fs.access(document.storagePath);
-    } catch {
+    const hasStoredId = Boolean(document.storageId);
+    if (!hasStoredId && !document.storagePath) {
       res.status(404).json({
         success: false,
         message: "Stored file could not be found.",
@@ -261,15 +280,27 @@ export async function downloadDocument(
       return;
     }
 
-    res.download(
-      document.storagePath,
-      path.basename(document.originalName),
-      error => {
-        if (error && !res.headersSent) {
-          next(error);
-        }
+    res.type(document.mimeType);
+    res.attachment(path.basename(document.originalName));
+    try {
+      if (hasStoredId && document.storageId) {
+        await pipeline(readStoredDocument(document.storageId), res);
+      } else if (document.storagePath) {
+        await fs.access(document.storagePath);
+        await pipeline(createReadStream(document.storagePath), res);
       }
-    );
+    } catch (error) {
+      if (!res.headersSent) {
+        res.removeHeader("Content-Type");
+        res.removeHeader("Content-Disposition");
+        res.status(404).json({
+          success: false,
+          message: "Stored file could not be found.",
+        });
+      } else {
+        next(error);
+      }
+    }
   } catch (error) {
     next(error);
   }
@@ -356,7 +387,7 @@ export async function deleteDocument(
 
     const scope = await documentScope(req);
     const document = scope
-      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath")
+      ? await DocumentModel.findOne({ _id: id, ...scope }).select("+storagePath +storageId")
       : null;
 
     if (!document) {
@@ -375,11 +406,15 @@ export async function deleteDocument(
       return;
     }
 
-    await document.deleteOne();
+    if (document.storageId) {
+      await removeStoredDocument(document.storageId);
+    } else if (document.storagePath) {
+      await fs.unlink(document.storagePath).catch(error => {
+        console.error("Document file cleanup failed:", error);
+      });
+    }
 
-    await fs.unlink(document.storagePath).catch(error => {
-      console.error("Document file cleanup failed:", error);
-    });
+    await document.deleteOne();
 
     res.status(200).json({
       success: true,
