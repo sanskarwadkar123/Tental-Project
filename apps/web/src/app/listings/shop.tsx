@@ -15,9 +15,10 @@ const measures:[string,(x:Listing)=>string][]=[
   ["Rent / sq ft",x=>money(Math.round(x.rent/x.area))],["Lowest offer",x=>money(Math.ceil(x.rent*965/1000))],
   ["Furnishing",x=>x.furnishing||"Unspecified"],["Photos",x=>String(x.photos?.length||0)]
 ];
-type Props={rows:Listing[];visible:Listing[];account:string;card:(x:Listing,extra?:ReactNode)=>ReactNode};
-export default function Shop({rows,visible,account,card}:Props){
+type Props={browseVersion:number;rows:Listing[];visible:Listing[];account:string;card:(x:Listing,extra?:ReactNode)=>ReactNode};
+export default function Shop({browseVersion,rows,visible,account,card}:Props){
   const [view,setView]=useState<View>("Browse");
+  useEffect(()=>setView("Browse"),[browseVersion]);
   const [chosen,setChosen]=useState<string[]>([]);
   const [city,setCity]=useState("");
   const [area,setArea]=useState("");

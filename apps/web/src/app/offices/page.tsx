@@ -2,12 +2,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, ArrowRight, Bookmark, MessagesSquare, Search } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { Skyline } from "../listings/storefront";
 import styles from "./market.module.css";
 
 export default function Offices(){
   const {ready,user,signIn,signOut}=useAuth();
   const [login,setLogin]=useState(false);
   const [error,setError]=useState("");
+  const [show,setShow]=useState(false);
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
     setLogin(new URLSearchParams(location.search).has("login"));
@@ -34,6 +36,7 @@ export default function Offices(){
     <header><strong><Building2/> RICOZZ</strong>Office rentals</header>
     <div className={styles.split}>
       <section>
+        <div className={styles.illustration}><Skyline/></div>
         <small>COMMERCIAL REAL ESTATE</small>
         <h1>Find room for <em>your team.</em></h1>
         <p>Explore offices for rent, from furnished suites to full floors. Sign in to see available spaces and monthly prices.</p>
@@ -53,7 +56,8 @@ export default function Offices(){
           <label>Phone<input type="tel" name="phone" autoComplete="tel" required pattern="[+]?[0-9]{8,15}" placeholder="+91XXXXXXXXXX"/></label>
         </>}
         <label>Work email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>
-        <label>Password<input name="password" type="password" autoComplete={login?"current-password":"new-password"} required minLength={login?1:12} maxLength={login?128:72}/></label>
+        <label>Password<input name="password" type={show?"text":"password"} autoComplete={login?"current-password":"new-password"} required minLength={login?1:12} maxLength={login?128:72}/></label>
+        <button type="button" className={styles.reveal} onClick={()=>setShow(!show)}>{show?"Hide password":"Show password"}</button>
         {!login && <small>Use 12+ characters with uppercase, lowercase, a number and a symbol. Ricozz saves your contact details for office enquiries.</small>}
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy||!ready||!!user}>{busy?"Please wait…":login?"Log in":"Sign up and explore"} <ArrowRight size={18}/></button>

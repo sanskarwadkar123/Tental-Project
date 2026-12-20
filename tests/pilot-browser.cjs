@@ -77,7 +77,11 @@ async function run(){
     const ws=await Workspace.create({name:"Market",slug:"market",status:"Active"});
     process.env.CUSTOMER_WORKSPACE_ID=ws.id;
     const data={owner:(await User.findOne({role:"Landlord"})).id,title:"Market Tower",city:"Pune",area:1500,rent:50000,status:"Approved"};
-    await Listing.create([{...data,workspaceId:ws.id,locality:"Baner"},{...data,workspaceId:ws.id,title:"Garden House",city:"Mumbai",rent:67000},{...data,workspaceId:ws.id,title:"Lake Court",rent:48000,locality:"Kharadi"},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
+    const photos=await Promise.all(["#117764","#917528"].map(async background=>{
+      const image=await require("sharp")({create:{width:480,height:300,channels:3,background}}).jpeg().toBuffer();
+      return {image,thumbnail:image};
+    }));
+    await Listing.create([{...data,workspaceId:ws.id,locality:"Baner",photos},{...data,workspaceId:ws.id,title:"Garden House",city:"Mumbai",rent:67000},{...data,workspaceId:ws.id,title:"Lake Court",rent:48000,locality:"Kharadi"},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
     const p=latest=await browser.newPage();
     p.setDefaultTimeout(12000);
     await p.goto(base);
@@ -92,6 +96,19 @@ async function run(){
     assert.ok(await Client.exists({tenantUser:account.id,workspaceId:ws.id}));
     const token=await p.evaluate(()=>sessionStorage.getItem("tenant-workspace.access-token"));
     assert.equal((await fetch(api+"/api/v1/clients",{headers:{Authorization:"Bearer "+token}})).status,403);
+    await p.getByLabel("Browse city").selectOption("Pune");
+    await p.getByLabel("Browse locality").selectOption("Baner");
+    assert.equal(await p.locator("article").count(),1);
+    await click(p,"Next photo");
+    await text(p,"2 / 2");
+    await p.locator("article img").waitFor();
+    await click(p,"Save office");
+    await text(p,"Office saved.");
+    await click(p,"Profile");
+    await text(p,email);
+    await click(p,"Saved offices · 1");
+    assert.equal(await p.locator("article").count(),1);
+    await click(p,"Browse all offices");
     await p.getByLabel("Search properties").fill("Pune");
     await check(p,"market");
     assert.equal(await p.locator("article").count(),2);

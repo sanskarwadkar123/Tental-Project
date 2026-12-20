@@ -88,3 +88,12 @@
 .page[data-market=true] .tools label{border:2px solid #176550;border-radius:15px}
 .page[data-market=true] section{margin-top:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,308px),1fr))}
 .noPhoto{display:grid;justify-items:center;align-content:center;gap:10px;aspect-ratio:16/9;color:#316355;background:repeating-linear-gradient(125deg,#edf4ef,#edf4ef 20px,#e7f0eb 20px,#e7f0eb 40px);margin-bottom:16px;border-radius:12px}
+
+.page[data-market=true]{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.page[data-market=true] header{margin-bottom:20px}
+.page[data-market=true] article{padding:16px;border-radius:20px;box-shadow:0 5px 16px #17382c09}
+.page[data-market=true] article h2{font-weight:650;color:#153d35}
+.page[data-market=true] article p{font-size:16px;font-weight:600;color:#21483b}
+.page[data-market=true] article>button{width:100%;margin-top:10px}
+.page[data-market=true] article>small{font-size:12px}
+.page[data-market=true] nav{scroll-margin-top:15px}

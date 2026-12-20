@@ -14,3 +14,9 @@
 .market button{font-weight:600;cursor:pointer;text-decoration:underline}.market button[type=submit]{background:#125346;color:white;justify-content:center;padding:14px;text-decoration:none;border-radius:10px}
 .market button:disabled{opacity:.65}.market [role=alert]{color:#ab321e}
 @media(max-width:760px){.split{grid-template-columns:100%;gap:24px;padding:28px 0}.market ul{display:none}.market h1{margin:12px 0}.market section p{font-size:15px}.market header{padding-bottom:14px}}
+
+.illustration{position:relative;overflow:hidden;height:150px;margin-bottom:24px;border-bottom:1px solid #ffffff42}
+.illustration svg{width:280px;left:0}
+.market button.reveal{font-size:13px;text-align:right;color:#18614e}
+.market form input:focus{outline:2px solid #226650;outline-offset:2px}
+@media(max-width:760px){.illustration{display:none}}

@@ -6,10 +6,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { request, type Listing } from "./data";
+import { CustomerNav, Skyline, Gallery } from "./storefront";
+import store from "./storefront.module.css";
 import Shop from "./shop";
 import Photo from "./photo";
 
-const initial = { city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
+const initial = { locality:"", city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
 const furnishings = ["Furnished", "Semi-furnished", "Unfurnished"];
 import styles from "./listings.module.css";
 
@@ -22,6 +24,7 @@ export default function Listings() {
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(initial);
+  const [browseVersion,setBrowseVersion]=useState(0);
   const [reload, setReload] = useState(0);
   const market = process.env.NEXT_PUBLIC_MARKETPLACE === "true";
   const owner = user?.role === "Landlord";
@@ -88,6 +91,7 @@ export default function Listings() {
   const invalidRange = (filters.maxRent && +filters.minRent > +filters.maxRent) ||
     (filters.maxArea && +filters.minArea > +filters.maxArea);
   const visible = rows.filter(row => matches(row, filter) &&
+    (!filters.locality || row.locality===filters.locality) &&
     (!filters.city || row.city === filters.city) &&
     (!filters.furnishing || row.furnishing === filters.furnishing) &&
     (!filters.photos || row.photos?.length) &&
@@ -111,7 +115,7 @@ export default function Listings() {
   }
   const card=(row:Listing,extra?:React.ReactNode)=><article key={row._id}>
       {extra}
-      {row.photos?.length ? <Link href={"/listings/"+row._id}><Photo id={row._id} photo={row.photos[0]._id} alt={row.title} small/></Link> : market ? <div className={styles.noPhoto}><Building2 size={42}/> {row.city}</div> : null}
+      {market ? <Gallery row={row}/> : row.photos?.length ? <Link href={"/listings/"+row._id}><Photo id={row._id} photo={row.photos[0]._id} alt={row.title} small/></Link> : null}
       <div className={styles.heading}>
         <small><MapPin size={15}/>{[row.locality,row.city].filter(Boolean).join(", ")}</small>
         <span data-state={row.status}>{client ? "Available" : row.status}</span>
@@ -146,7 +150,26 @@ export default function Listings() {
       </button>}
     </article>;
   return <main className={styles.page} data-market={market}>
-    <header>
+    {market ? <>
+      <CustomerNav name={user.name} email={user.email} rows={rows} logout={signOut} browse={tab=>{
+        setFilters(initial);setSearch("");setFilter(tab);setBrowseVersion(n=>n+1);window.scrollTo(0,0);
+      }}/>
+      <div className={store.hero}>
+        <Skyline/><small>RICOZZ · OFFICE RENTALS</small>
+        <h1>Find your <em>next office</em></h1>
+      </div>
+      <div className={store.finder} role="search">
+        <select aria-label="Browse city" value={filters.city} onChange={e=>setFilters({...filters,city:e.target.value,locality:""})}>
+          <option value="">All cities</option>{cities.map(x=><option key={x}>{x}</option>)}
+        </select>
+        <select aria-label="Browse locality" value={filters.locality} onChange={e=>setFilters({...filters,locality:e.target.value})}>
+          <option value="">All localities</option>
+          {Array.from(new Set(rows.filter(x=>!filters.city||filters.city===x.city).map(x=>x.locality).filter(Boolean))).map(x=><option key={x}>{x}</option>)}
+        </select>
+        <input type="search" aria-label="Search properties" placeholder="Search by office or neighbourhood" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")document.getElementById("results")?.scrollIntoView();}}/>
+        <button onClick={()=>document.getElementById("results")?.scrollIntoView()}><Search size={18}/>Search</button>
+      </div>
+    </> : <><header>
       <strong><Building2 size={21}/> RICOZZ</strong>
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
@@ -161,6 +184,7 @@ export default function Listings() {
       </div>
       {owner && !editor && <button disabled={busy} onClick={() => openEditor("new")}><Plus size={18}/>Add property</button>}
     </div>
+    </>}
     {!market && <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>}
     {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
       event.preventDefault();
@@ -186,14 +210,15 @@ export default function Listings() {
       <footer><button disabled={busy}>{editing ? "Save and resubmit" : "Submit for review"}</button>
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditor(null)}>Cancel</button></footer>
     </form>}
-    <div className={styles.tools}>
+    {!market && <div className={styles.tools}>
       <label><Search size={18}/><input type="search" aria-label="Search properties" placeholder={admin ? "Property, city or landlord" : "Search office, locality or city"} value={search} onChange={e => setSearch(e.target.value)}/></label>
       <button className={styles.secondary} disabled={busy || !!editor} onClick={() => setReload(n => n+1)}><RefreshCw size={15}/>Refresh</button>
     </div>
+    }
     <details className={styles.filters}>
       <summary>Advanced filters · {visible.length} {visible.length === 1 ? "result" : "results"}</summary>
       <div>
-        <label>City<select value={filters.city} onChange={e=>setFilters({...filters,city:e.target.value})}><option value="">Any city</option>{cities.map(city=><option key={city}>{city}</option>)}</select></label>
+        <label>City<select value={filters.city} onChange={e=>setFilters({...filters,city:e.target.value,locality:""})}><option value="">Any city</option>{cities.map(city=><option key={city}>{city}</option>)}</select></label>
         <label>Furnishing<select value={filters.furnishing} onChange={e=>setFilters({...filters,furnishing:e.target.value})}><option value="">Any furnishing</option>{furnishings.map(item=><option key={item}>{item}</option>)}</select></label>
         {(["minRent","maxRent","minArea","maxArea"] as const).map((key,i) => <label key={key}>
           {["Min rent (₹)","Max rent (₹)","Min area (sq ft)","Max area (sq ft)"][i]}
@@ -205,11 +230,11 @@ export default function Listings() {
       </div>
       {invalidRange && <p role="alert">The minimum cannot exceed the maximum.</p>}
     </details>
-    <nav aria-label="Filter properties">{tabs.map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab} · {count(tab)}</button>)}</nav>
+    <nav id="results" aria-label="Filter properties">{tabs.map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab} · {count(tab)}</button>)}{market&&<button aria-label="Refresh offices" onClick={()=>setReload(n=>n+1)}><RefreshCw size={16}/></button>}</nav>
     {client && !market && <p>Sending an enquiry shares your name and email with Ricozz.</p>}
     <p role="status">{busy ? "Updating listings…" : message}</p>
     {!busy && !visible.length && <p>{!rows.length && owner ? "Add your first property to submit it for review." : "No properties match this view."}</p>}
-    {market && client ? <Shop key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
+    {market && client ? <Shop browseVersion={browseVersion} key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
       <section>{visible.map(x=>card(x))}</section>}
   </main>;
 }
