@@ -20,5 +20,6 @@ export async function request(path = "", method = "GET", body?: object) {
   });
   const result = await response.json().catch(() => { throw new Error("Unexpected server response. Refresh and retry."); });
   if (!response.ok) throw new Error(result.message || "Please try again.");
+  if(method!=="GET"&&!path.startsWith("/alerts"))window.dispatchEvent(new Event("ricozz-refresh"));
   return result;
 }

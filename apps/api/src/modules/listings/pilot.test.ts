@@ -119,6 +119,16 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const race = await Promise.all([client("POST",board+"/book",{slot,tenant},"race"),
     consultant("POST",board+"/book",{slot,tenant},"race")]);
   assert.deepEqual(race.sort(),[200,409]);
+  const alerts="listings/alerts";
+  const inbox=await client("GET",alerts);
+  assert.ok(inbox.data.some((item:{text:string})=>item.text.includes("Within 24h")));
+  assert.ok(inbox.data.some((item:{text:string})=>item.text.includes("Visit booked")));
+  assert.ok(inbox.data.some((item:{text:string})=>item.text.includes("marked your enquiry")));
+  assert.equal((await outsider("GET",alerts)).data.length,0);
+  await client("POST",alerts+"/read",{at:inbox.now});
+  assert.equal((await client("GET",alerts)).readAt,inbox.now);
+  await Slot.updateOne({_id:slot},{$set:{start:new Date(Date.now()+1800000)}});
+  assert.ok((await client("GET",alerts)).data.some((item:{text:string})=>item.text.includes("Within 1h")));
   await consultant("POST",board+"/book",{slot,tenant},409);
   await consultant("POST",board+"/update",{slot,action:"complete"},409);
   await Slot.updateOne({_id:slot},{$set:{start:new Date(Date.now()-7200000)}});
@@ -153,7 +163,12 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await client()).data[0].title, "Studio");
   await owner("POST",board+"/availability",availability,201);
   const openSlot=(await client("GET",board)).data[0].slots.find((entry:{state:string})=>entry.state==="Open");
-  await client("POST",board+"/book",{slot:openSlot.id,tenant});
+  await Client.updateOne({_id:crm.id},{$set:{assignedConsultant:null}});
+  const instant="listings/instant";
+  await owner("POST",instant,{listing:id,slot:openSlot.id},403);
+  const attempt=()=>client("POST",instant,{listing:id,slot:openSlot.id},"race");
+  assert.deepEqual((await Promise.all([attempt(),attempt()])).sort(),[200,409]);
+  assert.ok((await Client.findById(crm.id)).assignedConsultant);
   await owner("POST", path+"/withdraw", { version: 6 });
   assert.equal((await Slot.findById(openSlot.id))?.state,"Cancelled");
   assert.deepEqual((await client()).data, []);

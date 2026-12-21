@@ -155,6 +155,7 @@ export default function Listings() {
         {row.enquiries.map(contact => <p key={contact.email}>{contact.name}<br/><a href={"mailto:"+contact.email}>{contact.email}</a></p>)}
       </details>}
       {client && <footer style={{marginBottom:12}}>
+        <Link className={styles.detailLink} href={"/listings/"+row._id+"#book-visit"}>Book site visit</Link>
         <Link href={"/rent-chat?office="+row._id} className={styles.chatLink}>Negotiate rent</Link>
         <button className={styles.secondary} disabled={busy} aria-pressed={!!row.saved} onClick={()=>save("/"+row._id+"/saved","PUT",row.saved?"Removed from saved offices.":"Office saved.",{saved:!row.saved})}>{row.saved?"Unsave":"Save office"}</button>
       </footer>}

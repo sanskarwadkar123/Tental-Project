@@ -26,6 +26,7 @@ export interface IUser {
   emailVerificationOtpExpiresAt?: Date;
   emailVerificationOtpAttempts?: number;
   emailVerificationOtpLastSentAt?: Date;
+  alertsReadAt?: Date;
   lastLoginAt?: Date;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
@@ -92,6 +93,7 @@ const userSchema = new Schema<IUser>(
     emailVerificationOtpExpiresAt: { type: Date, select: false },
     emailVerificationOtpAttempts: { type: Number, select: false, default: 0 },
     emailVerificationOtpLastSentAt: { type: Date, select: false },
+    alertsReadAt:{type:Date,select:false},
     lastLoginAt: {
       type: Date,
     },

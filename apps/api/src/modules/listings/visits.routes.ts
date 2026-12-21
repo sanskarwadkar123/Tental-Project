@@ -1,30 +1,15 @@
 import { Router, type Request, type Response, type RequestHandler } from "express";
-import { Schema, model } from "mongoose";
+
 import { z } from "zod";
 import Client from "../clients/client.model";
 import User from "../users/user.model";
 import { requireRoles } from "../users/auth.middleware";
-import { workspaceScopedPlugin } from "../workspaces/workspace-context";
+
 import { Listing } from "./listing.model";
 
-const oid = Schema.Types.ObjectId;
-const schema = new Schema({
-  listing: { type: oid, required: true },
-  owner: { type: oid, required: true },
-  start: { type: Date, required: true },
-  state: { type: String, enum: ["Open","Scheduled","Completed","Cancelled"], default: "Open" },
-  reserved: { type: Boolean, default: true },
-  tenant: oid, consultant: oid, client: oid,
-  rating: Number, feedback: String,
-}, { timestamps: true });
-schema.plugin(workspaceScopedPlugin);
-// Fixed hourly slots allow database-level conflict checks across listings.
-schema.index({workspaceId:1,owner:1,start:1},{unique:true,partialFilterExpression:{reserved:true}});
-for (const person of ["consultant","tenant"]) {
-  schema.index({workspaceId:1,[person]:1,start:1},{unique:true,partialFilterExpression:{state:"Scheduled"}});
-}
-schema.index({workspaceId:1,listing:1,tenant:1},{unique:true,partialFilterExpression:{state:"Scheduled"}});
-export const Slot = model("ListingVisit",schema);
+import {Slot} from "./slot.model";
+export {Slot};
+import {notify,visitText} from "./notifications";
 const router = Router();
 const admin = ["Admin","Super Admin"] as const;
 const staff = [...admin,"Consultant"] as const;
@@ -82,6 +67,7 @@ router.post("/assign",requireRoles(...admin),route(async(req,res)=>{
     return fail(res,"Complete or cancel the client's scheduled listing visits before reassignment.");
   const result=await Client.updateOne({tenantUser:tenant,status:{$ne:"Inactive"}},{$set:{assignedConsultant:consultant}});
   if(!result.matchedCount) return fail(res,"Link an active client record in CRM first.");
+  if(result.modifiedCount)await notify([tenant,consultant],"Consultant assigned to your enquiries");
   res.json({success:true});
 }));
 
@@ -90,8 +76,10 @@ router.post("/contact",requireRoles(...staff),route(async(req,res)=>{
   if(!input.success) return fail(res,"Invalid enquiry.",400);
   const {listing,tenant}=input.data;
   if(req.user!.role==="Consultant" && !await Client.exists({tenantUser:tenant,assignedConsultant:req.user!.id})) return fail(res);
-  const result=await Listing.updateOne({_id:listing,enquiries:tenant},{$addToSet:{contacted:tenant}});
+  const result=await Listing.updateOne({_id:listing,enquiries:tenant},{$addToSet:{contacted:tenant}},{timestamps:false});
   if(!result.matchedCount) return fail(res);
+  const office=await Listing.findById(listing).select("title");
+  if(result.modifiedCount&&office)await notify([tenant],"Ricozz marked your enquiry as contacted · "+office.title,true);
   res.json({success:true});
 }));
 
@@ -105,6 +93,8 @@ router.post("/availability",requireRoles("Landlord"),route(async(req,res)=>{
   const owner=req.user!.id, listing=input.data.listing;
   if(!await Listing.exists({_id:listing,owner,status:"Approved"})) return fail(res);
   await Slot.create({owner,listing,start});
+  const office=await Listing.findById(listing).select("title enquiries");
+  if(office?.enquiries.length)await notify(office.enquiries,visitText("New visit slot · "+office.title,start));
   res.status(201).json({success:true});
 }));
 
@@ -127,6 +117,8 @@ router.post("/book",requireRoles(...staff,"Tenant"),route(async(req,res)=>{
     await Slot.updateOne({_id:slot,state:"Scheduled"},{$set:{state:"Cancelled",reserved:false}});
     return fail(res);
   }
+  const office=await Listing.findById(available.listing).select("title");
+  await notify([tenant,consultant,available.owner],visitText("Visit booked · "+(office?.title||"Office"),available.start),true);
   res.json({success:true});
 }));
 
@@ -155,6 +147,12 @@ router.post("/update",requireRoles(...staff,"Landlord","Tenant"),route(async(req
     if(!(await Slot.updateOne({...filter,rating:{$exists:false}},{$set:{rating:action.rating,feedback:action.feedback}})).matchedCount)
       return fail(res,"Feedback has already been submitted.");
   } else return fail(res);
+  if(action.action!=="remove"){
+    const office=await Listing.findById(visit.listing).select("title");
+    const title=({cancel:"Visit cancelled",complete:"Visit completed",feedback:"Visit feedback received"})[action.action];
+    await notify(action.action==="feedback"?[visit.consultant]:[visit.owner,visit.tenant,visit.consultant],
+      visitText(title+" · "+(office?.title||"Office"),visit.start),true);
+  }
   res.json({success:true});
 }));
 export default router;

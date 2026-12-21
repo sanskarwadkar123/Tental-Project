@@ -1,3 +1,6 @@
+import alerts,{notify,visitText} from "./notifications";
+import instant from "./instant";
+import Client from "../clients/client.model";
 import chatRoutes from "./chat.routes";
 import { Router, type Request, type Response, type RequestHandler } from "express";
 import { Listing } from "./listing.model";
@@ -22,6 +25,8 @@ const edit = submission.extend({ version });
 const withdraw = z.object({ version }).strict();
 const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) }).strict();
 const router = Router();
+router.use("/alerts",alerts);
+router.use("/instant",instant);
 router.use("/visits", visits);
 router.use("/chat", chatRoutes);
 const fields = "title city area rent status createdAt __v pin locality furnishing description photos._id";
@@ -187,8 +192,10 @@ router.post("/:id/withdraw", requireRoles("Landlord"), handle(async (req, res) =
     res.status(409).json({ message: "Listing changed or unavailable. Refresh before withdrawing." });
     return;
   }
+  const cancelled=await Slot.find({listing:req.params.id,state:"Scheduled"}).lean();
   await Slot.updateMany({listing:req.params.id,state:{$in:["Open","Scheduled"]}},
     {$set:{state:"Cancelled",reserved:false}});
+  for(const slot of cancelled)await notify([slot.owner,slot.tenant,slot.consultant],visitText("Visit cancelled · office withdrawn",slot.start),true);
   res.json({ success: true });
 }));
 
@@ -210,10 +217,16 @@ router.post("/:id/enquiries", requireRoles("Tenant"), handle(async (req, res) =>
   const result = await Listing.updateOne(
     { _id: req.params.id, status: "Approved" },
     { $addToSet: { enquiries: req.user!.id } },
+    { timestamps:false },
   );
   if (!result.matchedCount) {
     res.status(404).json({ message: "This listing is unavailable." });
     return;
+  }
+  if(result.modifiedCount){
+    const office=await Listing.findById(req.params.id).select("owner title");
+    const client=await Client.findOne({tenantUser:req.user!.id}).select("assignedConsultant");
+    if(office)await notify([req.user!.id,office.owner,client?.assignedConsultant],"New enquiry · "+office.title,true);
   }
   res.json({ success: true });
 }));

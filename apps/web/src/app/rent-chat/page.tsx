@@ -49,7 +49,7 @@ export default function RentChat(){
         setInbox(result);
         setLoaded(true);
         setSelected(previous=>{
-          const key=previous||new URLSearchParams(location.search).get("office")||result.data[0]?.id||"";
+          const key=previous||new URLSearchParams(location.search).get("thread")||new URLSearchParams(location.search).get("office")||result.data[0]?.id||"";
           const item=result.offices.find(o=>o._id===key);
           return result.data.find(c=>c.listing===key && c.revision===item?.__v)?.id||key;
         });

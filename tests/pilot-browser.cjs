@@ -1,6 +1,6 @@
 // Run on a local production build targeting http://localhost:5000/api/v1.
 const {chromium}=require("playwright-core");
-const {MongoMemoryServer}=require("mongodb-memory-server-core");
+const {MongoMemoryReplSet}=require("mongodb-memory-server-core");
 const {randomBytes}=require("node:crypto");
 const assert=require("node:assert/strict");
 const path=require("node:path");
@@ -52,9 +52,20 @@ async function board(p){
   await text(p,"Riverside Tower");
 }
 async function run(){
-  db=(process.env.QA_MARKET||process.env.QA_SECURITY) ? await require("mongodb-memory-server-core").MongoMemoryReplSet.create({replSet:{count:1}}) : await MongoMemoryServer.create();
+  db=await MongoMemoryReplSet.create({replSet:{count:1}});
   Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
     MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
+  const pushes=[];
+  if(process.env.QA_MARKET){
+    const push=require("web-push");
+    const pair=push.generateVAPIDKeys();
+    process.env.VAPID_PUBLIC_KEY=pair.publicKey;
+    process.env.VAPID_PRIVATE_KEY=pair.privateKey;
+    require.cache[require.resolve("web-push")].exports={...push,sendNotification:async(device,payload,opts)=>{
+      assert.ok(push.generateRequestDetails(device,payload,opts).headers.Authorization);
+      pushes.push(JSON.parse(payload));
+    }};
+  }
   const inbox=new Map();
   if(process.env.QA_MARKET||process.env.QA_SECURITY){
     Object.assign(process.env,{SMTP_HOST:"mail.example.test",SMTP_FROM:"test@example.test",SMTP_PORT:"587",SMTP_SECURE:"false",SMTP_USER:"",SMTP_PASS:""});
@@ -154,8 +165,12 @@ async function run(){
       return {image,thumbnail:image};
     }));
     await Listing.create([{...data,workspaceId:ws.id,locality:"Baner",photos,pin:{lat:18.49975,lng:73.85746}},{...data,workspaceId:ws.id,title:"Garden House",city:"Mumbai",rent:67000},{...data,workspaceId:ws.id,title:"Lake Court",rent:48000,locality:"Kharadi"},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
+    const office=await Listing.findOne({title:"Market Tower",workspaceId:ws.id});
+    await User.create({workspaceId:ws.id,name:"Test Agent",role:"Consultant",email:"agent2@example.test",passwordHash});
+    await Slot.create({listing:office._id,owner:office.owner,start:new Date(Date.now()+2700000),workspaceId:ws.id});
     const p=latest=await browser.newPage();
-    p.setDefaultTimeout(12000);
+    p.on("dialog",d=>d.accept());
+    p.setDefaultTimeout(15000);
     await p.goto(base);
     await check(p,"signup");
     const email="new@example.test";
@@ -221,6 +236,24 @@ async function run(){
     await p.locator(".leaflet-popup-content a").click();
     await p.getByText(/Swargate · Pune Metro/).first().waitFor();
     assert.match(await p.getByText("Walking route ↗").first().getAttribute("href"),/travelmode=walking/);
+    const fakeDevice={endpoint:"https://fcm.googleapis.com/fcm/send/QA",keys:{
+      auth:randomBytes(16).toString("base64url"),p256dh:require("web-push").generateVAPIDKeys().publicKey}};
+    const device=await fetch(api+"/api/v1/listings/alerts/device",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(fakeDevice)});
+    assert.equal(device.status,200);
+    const registered=await require("mongoose").model("ListingDevice").findOne().lean();
+    assert.equal(String(registered.workspaceId),ws.id,"device workspace");
+    assert.equal(String(registered.recipient),account.id,"recipient");
+    assert.equal(registered.version,0,"device version");
+    assert.equal((await User.findById(account.id).select("_id +tokenVersion").lean()).tokenVersion,0,"user version");
+    await p.locator("#book-visit button").filter({hasText:"IST"}).first().click();
+    await p.getByText(/Visit confirmed for/).waitFor();
+    assert.ok(pushes.some(x=>x.href==="/enquiries"));
+    await p.getByRole("button",{name:/Notifications/}).click();
+    await p.getByText(/Within 1h/).first().waitFor();
+    await click(p,"Mark all read");
+    await p.getByRole("button",{name:"Notifications · 0 unread",includeHidden:true}).waitFor({state:"attached"});
+    await check(p,"notifications");
+    await click(p,"Close notifications");
     await p.goto(base+"/customers");
     await click(p,"Sign out");
     await p.waitForURL("**/offices?login=1");
@@ -295,6 +328,10 @@ async function run(){
   await board(tenant);
   await click(tenant,"Book visit");
   await text(tenant,"Visit scheduled.");
+  const download=tenant.waitForEvent("download");
+  await click(tenant,"Add to calendar");
+  const event=require("fs").readFileSync(await (await download).path(),"utf8");
+  assert.ok(event.includes("TRIGGER:-PT24H")&&event.includes("TRIGGER:-PT1H"));
   await Slot.updateOne({state:"Scheduled"},{$set:{start:new Date(Date.now()-7200000)}});
   const agent=await login("Consultant","Assigned enquiries",1366);
   await agent.getByText("Loading workspace records…").waitFor({state:"hidden"});

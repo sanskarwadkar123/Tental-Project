@@ -1,3 +1,4 @@
+import {notify} from "./notifications";
 import { Router, type RequestHandler, type Request, type Response } from "express";
 import { Schema, model } from "mongoose";
 import { z } from "zod";
@@ -48,7 +49,7 @@ router.post("/",handle(async(req,res)=>{
   if(!parsed.success){res.status(400).json({message:"Check the message or offer."});return;}
   const {listing,thread,revision,version,action,text,amount}=parsed.data;
   const {id:me,role}=req.user!;
-  const office=await Listing.findOne({_id:listing,status:"Approved",__v:revision,...(role==="Landlord"?{owner:me}:{})}).select("rent");
+  const office=await Listing.findOne({_id:listing,status:"Approved",__v:revision,...(role==="Landlord"?{owner:me}:{})}).select("rent owner title");
   if(!office){res.status(409).json({message:"This listing has changed or is unavailable."});return;}
   const chat=thread ? await Thread.findOne({_id:thread,listing,revision,...(role==="Tenant"?{tenant:me}:{})})
     : role==="Tenant" ? new Thread({listing,revision,tenant:me,rent:office.rent}) : null;
@@ -75,6 +76,9 @@ router.post("/",handle(async(req,res)=>{
   }
   chat.messages.push({sender:role,action,text,amount:price,at:new Date()});
   await chat.save();
+  await notify([role==="Tenant"?office.owner:chat.tenant],
+    ({message:"New rent message",offer:"New rent offer",accept:"Rent accepted",decline:"Offer declined"})[action]+" · "+office.title,
+    false,"/rent-chat?thread="+chat.id);
   res.status(201).json({id:chat.id});
 }));
 export default router;

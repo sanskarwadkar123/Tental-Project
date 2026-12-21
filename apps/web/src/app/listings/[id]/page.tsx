@@ -1,4 +1,5 @@
 "use client";
+import Booking from "../booking";
 import {LocationMap} from "../location";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -81,6 +82,7 @@ export default function PropertyDetails() {
           {row.pin?<LocationMap pin={row.pin}/>:<p>Exact location pending landlord confirmation.</p>}
           {row.owner && <p>Landlord · {row.owner.name} ({row.owner.email})</p>}
           {user?.role==="Tenant" && <>
+            <Booking key={id} listing={id} booked={()=>setListing(prev=>prev?{...prev,enquired:true}:prev)}/>
             <Link className={styles.chatLink} href={"/rent-chat?office="+id}>Negotiate rent</Link>
             <p>Share your name and email with Ricozz to discuss this office.</p>
             <button disabled={busy || row.enquired} onClick={()=>change(async()=>{await request(path+"/enquiries","POST");},"Enquiry sent to Ricozz.")}>{row.enquired ? "Enquiry sent" : "Send enquiry"}</button>

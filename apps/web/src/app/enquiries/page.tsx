@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { dashboardPath } from "@/lib/dashboard";
 import { request } from "../listings/data";
 import styles from "../listings/listings.module.css";
+import {calendar} from "./calendar";
 import local from "./visits.module.css";
 
 type Slot = { id:string; start:string; state:"Scheduled"|"Completed"|"Cancelled"|"Open"; feedback?:string; rating?:number };
@@ -49,11 +50,29 @@ export default function Enquiries() {
     return ()=>{ active=false; };
   },[user,ready,revision]);
 
+  useEffect(()=>{
+    if(!user||busy)return;
+    let stopped=false,loading=false;
+    const refresh=async()=>{
+      if(loading||document.hidden)return;
+      loading=true;
+      try{
+        const result=await request("/visits");
+        if(!stopped)setBoard(result);
+      }catch{/* Keep the last board until the next refresh. */}
+      finally{loading=false;}
+    };
+    const timer=setInterval(refresh,30000);
+    window.addEventListener("ricozz-board-update",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{stopped=true;clearInterval(timer);window.removeEventListener("ricozz-board-update",refresh);document.removeEventListener("visibilitychange",refresh);};
+  },[user,busy]);
+
   async function save(action:string,body:object,note:string) {
     setBusy(true);
     setNotice("");
     try {
-      await request("/visits/"+action,"POST",body);
+      await request(action==="instant"?"/instant":"/visits/"+action,"POST",body);
       setNotice(note);
       setRevision(n=>n+1);
     } catch(error) {
@@ -74,7 +93,7 @@ export default function Enquiries() {
     </header>
     <small>{user.name} · {tenant ? "Client" : user.role}</small>
     <h1>{landlord ? "Availability & visits" : tenant ? "My enquiries & visits" : "Listing enquiries"}</h1>
-    <p>Visits last one hour. All times are in India Standard Time (IST).</p>
+    <p>Visits last one hour. All times are in India Standard Time (IST). Calendar downloads are one-time copies. Remove cancelled visits from your calendar.</p>
     <dl>
       <div><dt>{landlord ? "Properties" : "Enquiries"}</dt><dd>{board.data.length}</dd></div>
       <div><dt>Scheduled</dt><dd>{slots.filter(s=>s.state==="Scheduled").length}</dd></div>
@@ -133,10 +152,11 @@ export default function Enquiries() {
             <small>{date} IST · {slot.state}</small>
             {slot.state==="Open" && (landlord ?
               <button disabled={busy} className={styles.secondary} onClick={()=>save("update",{slot:slot.id,action:"remove"},"Availability removed.")}>Remove time</button> :
-              <button disabled={busy || !row.consultant || !row.linked} onClick={()=>{
-                if(window.confirm("Book "+row.title+" on "+date+" IST?")) void save("book",{tenant:row.tenant,slot:slot.id},"Visit scheduled.");
+              <button disabled={busy || (!tenant&&!row.consultant) || !row.linked} onClick={()=>{
+                if(window.confirm("Book "+row.title+" on "+date+" IST?")) void save(tenant?"instant":"book",tenant?{listing:row.listing,slot:slot.id}:{tenant:row.tenant,slot:slot.id},"Visit scheduled.");
               }}>Book visit</button>)}
             {slot.state==="Scheduled" && <footer>
+              {Date.parse(slot.start)>Date.now()&&<button className={styles.secondary} onClick={()=>calendar(slot,row.title)}>Add to calendar</button>}
               {staff && <button disabled={busy || Date.parse(slot.start)>Date.now()} onClick={()=>save("update",{slot:slot.id,action:"complete"},"Visit completed.")}>Mark completed</button>}
               <button className={styles.secondary} disabled={busy} onClick={()=>{
                 if(window.confirm("Cancel this visit for everyone?")) void save("update",{slot:slot.id,action:"cancel"},"Visit cancelled.");
