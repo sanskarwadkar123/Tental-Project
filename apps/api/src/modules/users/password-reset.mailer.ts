@@ -58,6 +58,11 @@ async function deliverTransactionalEmail(
   }
 }
 
+export async function sendAccountCode(email:string,code:string){
+  const text="Your Ricozz email verification code is "+code+". It expires in 10 minutes. Never share it. Ignore this email if you did not request it.";
+  await deliverTransactionalEmail(email,"Verify your Ricozz email",text,"<p>"+text+"</p>");
+}
+
 export async function sendPasswordResetEmail(
   email: string,
   name: string,

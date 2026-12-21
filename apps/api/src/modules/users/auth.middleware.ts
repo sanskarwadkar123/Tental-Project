@@ -21,6 +21,7 @@ declare global {
         id: string;
         role: UserRole;
         marketplace?: boolean;
+        reviewState?: string;
         workspaceId: string;
         workspaceName: string;
         workspaceSlug: string;
@@ -88,7 +89,7 @@ export async function requireAuth(
 
   try {
     const user = await User.findById(decoded.sub).select(
-      "_id marketplace role status workspaceId +tokenVersion"
+      "_id marketplace +companyReview role status workspaceId +tokenVersion"
     );
 
     if (!user || user.status !== "Active") {
@@ -129,6 +130,7 @@ export async function requireAuth(
       id: user.id,
       role: user.role,
       marketplace: user.marketplace,
+      reviewState:user.companyReview?.state,
       workspaceId,
       workspaceName: workspace?.name ?? LEGACY_WORKSPACE_NAME,
       workspaceSlug: workspace?.slug ?? "tenant-workspace",

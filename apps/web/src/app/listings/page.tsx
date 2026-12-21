@@ -39,6 +39,7 @@ export default function Listings() {
   useEffect(() => {
     if (!ready) return;
     if (!user) { window.location.replace("/login"); return; }
+    if(owner&&user.marketplace&&user.reviewState!=="Approved"){window.location.replace("/account");return;}
     if (market && !client) { window.location.replace("/offices"); return; }
     if (!admin && !owner && !client) { window.location.replace("/"); return; }
     if (location.pathname !== dashboardPath(user.role)) {
@@ -188,6 +189,7 @@ export default function Listings() {
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
       {admin && <><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
       {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
+      <Link href="/account">Account security</Link>
       <button className={styles.secondary} onClick={signOut}>Sign out</button>
     </header>
     <div className={styles.heading}>

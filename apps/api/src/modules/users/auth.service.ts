@@ -24,7 +24,7 @@ function generateAccessToken(userId: string, tokenVersion = 0): string {
 export async function loginUser(input: LoginInput) {
   const user = await User.findOne({
     email: input.email,
-  }).select("+passwordHash +tokenVersion");
+  }).select("+passwordHash +tokenVersion +companyReview");
 
   if (!user) {
     return null;
@@ -63,6 +63,8 @@ export async function loginUser(input: LoginInput) {
       name: user.name,
       email: user.email,
       role: user.role,
+      marketplace:user.marketplace,
+      reviewState:user.companyReview?.state,
       status: user.status,
       workspaceId,
       workspaceName: workspace?.name ?? LEGACY_WORKSPACE_NAME,

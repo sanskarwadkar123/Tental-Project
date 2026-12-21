@@ -52,9 +52,16 @@ async function board(p){
   await text(p,"Riverside Tower");
 }
 async function run(){
-  db=process.env.QA_MARKET ? await require("mongodb-memory-server-core").MongoMemoryReplSet.create({replSet:{count:1}}) : await MongoMemoryServer.create();
+  db=(process.env.QA_MARKET||process.env.QA_SECURITY) ? await require("mongodb-memory-server-core").MongoMemoryReplSet.create({replSet:{count:1}}) : await MongoMemoryServer.create();
   Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
     MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
+  const inbox=new Map();
+  if(process.env.QA_MARKET||process.env.QA_SECURITY){
+    Object.assign(process.env,{SMTP_HOST:"mail.example.test",SMTP_FROM:"test@example.test",SMTP_PORT:"587",SMTP_SECURE:"false",SMTP_USER:"",SMTP_PASS:""});
+    require("nodemailer").createTransport=()=>({close(){},async sendMail(m){
+      inbox.set(m.to,m.text.match(/\b[0-9]{6}\b/)[0]);
+    }});
+  }
   const app=require("../apps/api/dist/app").default;
   await require("../apps/api/dist/database/connect").connectDatabase();
   const User=require("../apps/api/dist/modules/users/user.model").default;
@@ -71,6 +78,71 @@ async function run(){
   await next.prepare();
   await listen(web=http.createServer(next.getRequestHandler()),3107);
   browser=await chromium.launch({channel:process.env.QA_BROWSER||"chrome",headless:true});
+  if(process.env.QA_SECURITY){
+    const Workspace=require("../apps/api/dist/modules/workspaces/workspace.model").default;
+    const ws=await Workspace.create({name:"Market",slug:"market",status:"Active"});
+    process.env.CUSTOMER_WORKSPACE_ID=ws.id;
+    const manager="review@example.test";
+    await User.create({name:"Reviewer",role:"Admin",email:manager,passwordHash,workspaceId:ws.id});
+    const email="owner@example.test", details={name:"Owner Example",company:"Example Offices",phone:"9999999999",registration:"TEST123456",email,password};
+    async function call(path,body,token){
+      return fetch(api+"/api/v1/"+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined});
+    }
+    const p=latest=await browser.newPage();
+    p.setDefaultTimeout(15000);
+    await p.goto(base+"/offices?landlord=1");
+    await text(p,"Landlord application");
+    for(const [k,v] of Object.entries(details))await p.fill("[name="+k+"]",v);
+    await click(p,"Send verification code");
+    await p.locator("[name=otp]").waitFor();
+    const otp=inbox.get(email);
+    assert.ok(otp);
+    assert.equal((await call("auth/email-code",{email,purpose:"landlord"})).status,429);
+    assert.equal((await call("auth/customers",{...details,otp})).status,400);
+    assert.equal((await call("auth/landlords",{...details,otp:otp==="000000"?"111111":"000000"})).status,400);
+    await p.fill("[name=otp]",otp);
+    await click(p,"Verify and apply");
+    await text(p,"Company verification · Pending");
+    assert.equal((await call("auth/landlords",{...details,otp})).status,400);
+    const token=await p.evaluate(()=>sessionStorage.getItem("tenant-workspace.access-token"));
+    assert.equal((await call("listings",null,token)).status,403);
+    assert.equal((await call("auth/reviews",null,token)).status,403);
+    const a=latest=await browser.newPage();
+    a.setDefaultTimeout(15000);
+    await a.goto(base+"/login");
+    await a.fill("[name=email]",manager);
+    await a.fill("[name=password]",password);
+    await a.click("button[type=submit]");
+    await a.waitForURL("**/admin/dashboard");
+    await a.goto(base+"/users");
+    await a.locator('select[name=state]').selectOption("Rejected");
+    await a.fill("[name=note]","Correct registration");
+    await click(a,"Save decision");
+    await text(a,"Decision saved for Example Offices");
+    await p.reload();
+    await text(p,"Company verification · Rejected");
+    await p.fill("[name=registration]","TEST123457");
+    await click(p,"Submit for review");
+    await text(p,"Company verification · Pending");
+    await a.reload();
+    await a.locator('select[name=state]').selectOption("Approved");
+    await a.fill("[name=note]","Checked records");
+    await click(a,"Save decision");
+    await text(a,"Decision saved for Example Offices");
+    assert.equal((await call("listings",null,token)).status,200);
+    latest=p;
+    await p.reload();
+    await text(p,"Company verification · Approved");
+    await p.fill("[name=current]",password);
+    await p.fill("[name=password]",password+"z");
+    await click(p,"Change password");
+    await p.waitForURL("**/login");
+    assert.equal((await call("listings",null,token)).status,401);
+    assert.equal((await call("auth/login",{email,password})).status,401);
+    assert.equal((await call("auth/login",{email,password:password+"z"})).status,200);
+    console.log("OTP, cooldown, replay, role access, review, resubmission, password and revocation passed");
+    return;
+  }
   if(process.env.QA_MARKET){
     const Workspace=require("../apps/api/dist/modules/workspaces/workspace.model").default;
     const {Listing}=require("../apps/api/dist/modules/listings/listing.model");
@@ -88,11 +160,16 @@ async function run(){
     await check(p,"signup");
     const email="new@example.test";
     for(const [k,v] of Object.entries({name:"New Customer",phone:"9999999999",company:"Example",email,password}))await p.fill("[name="+k+"]",v);
-    await click(p,"Sign up and explore");
+    await click(p,"Send verification code");
+    await p.locator("[name=otp]").waitFor();
+    assert.equal(await User.exists({email}),null);
+    await p.fill("[name=otp]",inbox.get(email));
+    await click(p,"Verify and explore");
     await text(p,"Market Tower");
     assert.equal(await p.locator("article").count(),3);
     const account=await User.findOne({email});
     assert.equal(account.role,"Tenant");
+    assert.ok(account.emailVerifiedAt);
     assert.ok(await Client.exists({tenantUser:account.id,workspaceId:ws.id}));
     const token=await p.evaluate(()=>sessionStorage.getItem("tenant-workspace.access-token"));
     assert.equal((await fetch(api+"/api/v1/clients",{headers:{Authorization:"Bearer "+token}})).status,403);

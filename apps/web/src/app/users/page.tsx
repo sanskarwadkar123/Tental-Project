@@ -1,4 +1,5 @@
 "use client";
+import {Reviews} from "../account/panels";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Copy, UsersRound } from "lucide-react";
@@ -154,6 +155,7 @@ export default function UsersPage() {
           </div>
         </div>
 
+        <Reviews/>
         {error && <div className="auth-error" role="alert" aria-live="polite">{error}</div>}
 
         {inviteUrl && (

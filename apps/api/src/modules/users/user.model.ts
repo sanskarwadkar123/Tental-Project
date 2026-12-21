@@ -16,6 +16,7 @@ export interface IUser {
   name: string;
   email: string;
   marketplace?: boolean;
+  companyReview?: {company:string;registration:string;phone:string;state:string;reviewer?:Types.ObjectId;reviewedAt?:Date;note?:string};
   passwordHash: string;
   role: UserRole;
   status: UserStatus;
@@ -53,6 +54,13 @@ const userSchema = new Schema<IUser>(
       lowercase: true,
       maxlength: 254,
       unique: true,
+    },
+    companyReview: {
+      type:new Schema({
+        company:String,registration:String,phone:String,
+        state:{type:String,enum:["Pending","Approved","Rejected"],required:true},
+        reviewer:{type:Schema.Types.ObjectId,ref:"User"}, reviewedAt:Date, note:String,
+      },{_id:false}), select:false
     },
     marketplace: {type:Boolean, immutable:true},
     passwordHash: {

@@ -13,12 +13,21 @@ import {
   acceptInvitationController,
 } from "./auth.controller";
 
-import { requireAuth } from "./auth.middleware";
+import { requireAuth, requireRoles } from "./auth.middleware";
 
 const router = Router();
 
-import { createCustomer } from "./customer";
-router.post("/customers", limitAuthRequests(6, 15 * 60 * 1000), createCustomer);
+import {issueCode,createAccount,account,review,changePassword} from "./customer";
+const limited=()=>limitAuthRequests(10,15*60*1000);
+router.post("/email-code",limited(),issueCode);
+router.post("/customers",limited(),createAccount(false));
+router.post("/landlords",limited(),createAccount(true));
+router.get("/account",requireAuth,account);
+router.post("/account/verify",requireAuth,limited(),account);
+router.post("/account/company",requireAuth,limited(),account);
+router.post("/account/password",requireAuth,limited(),changePassword);
+router.get("/reviews",requireAuth,requireRoles("Admin","Super Admin"),review);
+router.post("/reviews",requireAuth,requireRoles("Admin","Super Admin"),review);
 
 // Public login
 router.post(

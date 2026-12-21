@@ -1,0 +1,14 @@
+.page{max-width:720px;margin:auto;padding:clamp(16px,4vw,42px);color:#173c34;overflow-wrap:anywhere}
+.header{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:24px}
+.header b{letter-spacing:.12em}
+.page h1{font-size:32px;font-weight:650}
+.panel{padding:clamp(16px,3vw,26px);margin:18px 0;border:1px solid #d8dfd6;background:white;border-radius:16px;overflow-wrap:anywhere;color:#174138}
+.panel summary,.panel h2,.panel h3{font-weight:650;font-size:18px}
+.panel summary,.panel button,.page button{cursor:pointer}
+.panel form{display:grid;gap:14px;border-top:1px solid #dae6dd;margin-top:18px;padding:18px 0}
+.panel label{display:grid;gap:6px;min-width:0}
+.panel input,.panel select{min-width:0;width:100%;font-size:16px;color:#143a33;padding:11px;background:#fafbf8;border:1px solid #abbfb8;border-radius:9px}
+.panel button,.page button{background:#164f41;color:white;border-radius:10px;padding:12px;font-weight:600}
+.panel button:disabled{opacity:.5}
+.panel p,.page p{margin:12px 0}
+.feedback{position:sticky;top:8px;padding:14px;border-radius:10px;background:#fff0c9;color:#4f3711;z-index:2}

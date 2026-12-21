@@ -61,6 +61,7 @@ export function CustomerNav({name,email,rows,browse,logout}:Props){
       <small>MY ACCOUNT</small><h2>{name}</h2><p>{email}</p>
       <button onClick={()=>open("Saved")}>Saved offices · {saved.length}</button>
       <button onClick={()=>open("Enquired")}>Enquired offices · {enquiries.length}</button>
+      <Link href="/account">Company &amp; security ↗</Link>
       <Link href="/enquiries">My enquiries and visits ↗</Link>
       <Link href="/rent-chat">My rent negotiations ↗</Link>
     </dialog>

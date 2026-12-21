@@ -82,7 +82,13 @@ if (env.devEmailCapture) {
 // ============================================
 
 app.use("/api/v1", requireAuth);
-app.use("/api/v1/listings", listingRoutes);
+app.use("/api/v1/listings", (req,res,next)=>{
+  if(req.user?.role==="Landlord" && req.user.marketplace && req.user.reviewState!=="Approved"){
+    res.status(403).json({message:"Your company must be approved before you can manage listings."});
+    return;
+  }
+  next();
+},listingRoutes);
 // Landlords have no access to internal business modules.
 app.use("/api/v1", (req, res, next) => {
   if (req.user?.marketplace) {

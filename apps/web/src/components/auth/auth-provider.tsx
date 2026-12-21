@@ -21,6 +21,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: string;
+  marketplace?: boolean;
+  reviewState?: string;
   workspaceId?: string;
   workspaceName?: string;
   workspaceSlug?: string;
@@ -53,6 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
 
   const signOut = useCallback(() => {
+    const token=readAccessToken();
+    if(token&&API)void fetch(API+"/auth/logout",{method:"POST",keepalive:true,headers:{Authorization:"Bearer "+token}}).catch(()=>{});
+    window.sessionStorage.removeItem("tenant-workspace.user");
     clearAccessToken();
     setUser(null);
     window.location.assign("/login");
