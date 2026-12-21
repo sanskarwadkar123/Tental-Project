@@ -1,0 +1,11 @@
+.full{grid-column:1/-1;min-width:0}
+.box{min-width:0;margin:14px 0}
+.map{height:310px;border-radius:16px;isolation:isolate;position:relative}
+.map .dot{background:#df5427;border:4px solid white;box-shadow:0 0 0 2px #a72c00,0 2px 12px #20202077;border-radius:50%}
+.buttons,.inputs{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px}
+.inputs label{flex:1;min-width:110px}
+.metro{padding:14px;background:#edf5f0;border-radius:14px}
+.metro a,.box a{text-decoration:underline}
+.metro small{display:block}
+.box .map a{font-size:12px}
+@media(max-width:540px){.map{height:245px}}

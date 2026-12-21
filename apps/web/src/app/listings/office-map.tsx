@@ -5,12 +5,12 @@ import css from "./shop.module.css";
 
 const index=new Map(Object.entries(cities));
 const aliases=new Map([["bangalore","bengaluru"],["gurugram","gurgaon"],["bombay","mumbai"],["delhi ncr","delhi"],["madras","chennai"]]);
-function point(city:string){
+export function point(city:string){
   const key=city.split(",")[0].trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   return index.get(aliases.get(key)||key) as [number,number]|undefined;
 }
 
-export default function OfficeMap({counts,select}:{counts:string;select:(city:string)=>void}){
+export default function OfficeMap({counts,select,pins}:{counts:string;pins:string;select:(city:string)=>void}){
   const ref=useRef<HTMLDivElement>(null);
   const [failed,setFailed]=useState(false);
   const places:[string,number][]=JSON.parse(counts);
@@ -33,13 +33,33 @@ export default function OfficeMap({counts,select}:{counts:string;select:(city:st
         bounds.extend(pos);
         const label=document.createElement("div");
         label.textContent=city+" · "+count;
-        L.marker(pos,{title:city,icon:L.divIcon({className:css.pin,html:label,iconSize:[110,34],iconAnchor:[55,17]})})
+        L.marker(pos,{title:city,icon:L.divIcon({className:css.pin,html:label,iconSize:[110,34],iconAnchor:[55,54]})})
           .addTo(map).on("click",()=>select(city));
+      }
+      type Office={id:string;title:string;lat:number;lng:number};
+      const buildings=new Map<string,Office[]>();
+      for(const office of JSON.parse(pins) as Office[]){
+        const key=office.lat+","+office.lng;
+        buildings.set(key,[...(buildings.get(key)||[]),office]);
+      }
+      for(const group of buildings.values()){
+        const office=group[0];
+        const pos:[number,number]=[office.lat,office.lng];
+        bounds.extend(pos);
+        const popup=document.createElement("div");
+        for(const item of group){
+          const link=document.createElement("a");
+          link.href="/listings/"+item.id;
+          link.textContent=item.title+" · View office ↗";
+          popup.append(link,document.createElement("br"));
+        }
+        L.marker(pos,{title:office.title,icon:L.divIcon({className:css.entrance,iconSize:[24,24],html:group.length>1?String(group.length):""})})
+          .addTo(map).bindPopup(popup,{maxHeight:180});
       }
       const fit=()=>{
         if(disposed)return;
         map.invalidateSize({animate:false});
-        if(bounds.isValid())map.fitBounds(bounds,{padding:[65,56],maxZoom:11,animate:false});
+        if(bounds.isValid())map.fitBounds(bounds,{padding:[65,62],maxZoom:pins==="[]"?11:17,animate:false});
         else map.setView([21,79],4);
       };
       fit();
@@ -48,7 +68,7 @@ export default function OfficeMap({counts,select}:{counts:string;select:(city:st
       cleanup=()=>{observer.disconnect();map.remove();};
     }).catch(()=>{if(!disposed)setFailed(true);});
     return ()=>{disposed=true;cleanup();};
-  },[counts,select]);
+  },[counts,select,pins]);
   return <>
     <div className={css.map} ref={ref} aria-label="Offices by city"/>
     <small>Approximate city centres · <a href="https://www.geonames.org/">GeoNames</a> via all-the-cities, rounded coordinates · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>

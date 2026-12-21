@@ -57,7 +57,12 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const second = await actor("Landlord", "second");
   const external = await actor("Admin", "external", other.id);
   await owner("GET", "clients", undefined, 403);
-  const { id } = await owner("POST", "listings", { title: "Office", city: "Pune", area: 800, rent: 42000 }, 201);
+  const listingInput={title:"Office",city:"Pune",area:800,rent:42000};
+  await owner("POST","listings",{...listingInput,pin:{lat:91,lng:73}},400);
+  await owner("POST","listings",{...listingInput,pin:{lat:18}},400);
+  const pin={lat:18.49975,lng:73.85746};
+  const { id } = await owner("POST", "listings", {...listingInput,pin}, 201);
+  assert.deepEqual((await owner("GET","listings/"+id)).data.pin,pin);
   const path = "listings/"+id;
   assert.equal((await owner()).data.length, 1);
   for (const account of [client, second, external]) assert.deepEqual((await account()).data, []);

@@ -4,6 +4,7 @@ export type Listing = {
   _id: string; title: string; city: string; area: number; rent: number;
   status: "Pending" | "Approved" | "Rejected" | "Withdrawn";
   __v: number;
+  pin?: {lat:number;lng:number}|null;
   description?: string; locality?: string; furnishing?: string;
   photos?: { _id: string }[];
   saved?: boolean; enquired?: boolean; owner?: Contact; enquiries?: Contact[];

@@ -8,10 +8,12 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { request, type Listing } from "./data";
 import { CustomerNav, Skyline, Gallery } from "./storefront";
 import store from "./storefront.module.css";
+import {km,distance,nearby,route,type Pin} from "./geo";
+import {PinEditor} from "./location";
 import Shop from "./shop";
 import Photo from "./photo";
 
-const initial = { locality:"", city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
+const initial = { metro:"",radius:"", locality:"", city:"", furnishing:"", minRent:"", maxRent:"", minArea:"", maxArea:"", sort:"Newest", photos:false };
 const furnishings = ["Furnished", "Semi-furnished", "Unfurnished"];
 import styles from "./listings.module.css";
 
@@ -20,6 +22,9 @@ export default function Listings() {
   const [rows, setRows] = useState<Listing[]>([]);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
+  const [origin,setOrigin]=useState<Pin|null>(null);
+  const [gps,setGps]=useState("");
+  const [editCity,setEditCity]=useState("");
   const [editor, setEditor] = useState<Listing | "new" | null>(null);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -91,6 +96,8 @@ export default function Listings() {
   const invalidRange = (filters.maxRent && +filters.minRent > +filters.maxRent) ||
     (filters.maxArea && +filters.minArea > +filters.maxArea);
   const visible = rows.filter(row => matches(row, filter) &&
+    (!filters.metro || (row.pin && (nearby(row.pin)[0]?.distance??Infinity)<=+filters.metro)) &&
+    (!filters.radius || (origin && row.pin && km(origin,row.pin)<=+filters.radius)) &&
     (!filters.locality || row.locality===filters.locality) &&
     (!filters.city || row.city === filters.city) &&
     (!filters.furnishing || row.furnishing === filters.furnishing) &&
@@ -109,6 +116,7 @@ export default function Listings() {
     : admin ? [["Awaiting review", count("Pending")], ["Published", count("Approved")], ["Client enquiries", rows.reduce((n,r) => n + (r.enquiries?.length || 0),0)]]
     : [["Published", count("Approved")], ["Under review", count("Pending")], ["Rejected", count("Rejected")]];
   function openEditor(value: Listing | "new") {
+    setEditCity(value==="new"?"":value.city);
     setEditor(value);
     setMessage("");
     window.scrollTo({ top: 0 });
@@ -122,6 +130,11 @@ export default function Listings() {
       </div>
       <h2>{row.title}</h2>
       <p>{row.area.toLocaleString("en-IN")} sq ft · ₹{row.rent.toLocaleString("en-IN")} / month</p>
+      {row.pin&&<div className={styles.commute}>
+        <a href={route(row.pin)} target="_blank" rel="noreferrer">Directions ↗</a>
+        {origin&&<span> · {distance(km(origin,row.pin))} away</span>}
+        {nearby(row.pin).slice(0,1).map(s=><div key={s.name}>{s.name} metro · {distance(s.distance)} straight line</div>)}
+      </div>}
       <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
       {owner && row.status !== "Withdrawn" && <footer>
         <button disabled={busy || !!editor} onClick={() => openEditor(row)}>Edit property</button>
@@ -191,6 +204,7 @@ export default function Listings() {
       const form = event.currentTarget;
       const values = new FormData(form);
       void save(editing ? "/"+editing._id : "", editing ? "PUT" : "POST", "Submitted for review.", {
+        pin: values.get("lat")&&values.get("lng")?{lat:Number(values.get("lat")),lng:Number(values.get("lng"))}:null,
         title: values.get("title"), city: values.get("city"),
         locality: values.get("locality"), furnishing: values.get("furnishing"), description: values.get("description"),
         area: Number(values.get("area")), rent: Number(values.get("rent")),
@@ -200,12 +214,13 @@ export default function Listings() {
       <h2>{editing ? "Edit property" : "New property"}</h2>
       {editing && <p>Saving hides this office from clients until Ricozz approves the changes. Existing enquiries stay on file.</p>}
       <label>Property name<input autoFocus name="title" defaultValue={editing?.title} required minLength={2} maxLength={100}/></label>
-      <label>City<input name="city" defaultValue={editing?.city} required minLength={2} maxLength={80}/></label>
+      <label>City<input name="city" value={editCity} onChange={e=>setEditCity(e.target.value)} required minLength={2} maxLength={80}/></label>
       <label>Area (sq ft)<input name="area" defaultValue={editing?.area} type="number" min={1} max={100000000} required/></label>
       <label>Monthly rent (₹)<input name="rent" defaultValue={editing?.rent} type="number" min={1} max={10000000000} required/></label>
       <label>Locality<input name="locality" defaultValue={editing?.locality} maxLength={100}/></label>
       <label>Furnishing<select name="furnishing" defaultValue={editing?.furnishing || ""}><option value="">Unspecified</option>{furnishings.map(item => <option key={item}>{item}</option>)}</select></label>
       <label className={styles.wide}>Description<textarea name="description" maxLength={1500} defaultValue={editing?.description} placeholder="Layout, amenities and transport links. Omit private contact details."/></label>
+      <PinEditor city={editCity} initial={editing?.pin}/>
       <p>After saving, open the property details to add photos.</p>
       <footer><button disabled={busy}>{editing ? "Save and resubmit" : "Submit for review"}</button>
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditor(null)}>Cancel</button></footer>
@@ -224,6 +239,23 @@ export default function Listings() {
           {["Min rent (₹)","Max rent (₹)","Min area (sq ft)","Max area (sq ft)"][i]}
           <input type="number" min="0" value={filters[key]} onChange={e=>setFilters({...filters,[key]:e.target.value})}/>
         </label>)}
+        {client&&<>
+          <label>Distance to metro<select aria-label="Distance to metro" value={filters.metro} onChange={e=>setFilters({...filters,metro:e.target.value})}>
+            <option value="">Any distance</option>{[0.5,1,2,3,5,10].map(v=><option key={v} value={v}>Within {v} km</option>)}
+          </select></label>
+          <label>Distance from me<select aria-label="Distance from me" disabled={!origin} value={filters.radius} onChange={e=>setFilters({...filters,radius:e.target.value})}>
+            <option value="">Any distance</option>{[1,2,5,10,20,50].map(v=><option key={v} value={v}>Within {v} km</option>)}
+          </select></label>
+          <button type="button" onClick={()=>{
+            if(origin){setOrigin(null);setFilters({...filters,radius:""});setGps("");return;}
+            if(!navigator.geolocation){setGps("Location is unavailable.");return;}
+            setGps("Getting location…");
+            navigator.geolocation.getCurrentPosition(({coords})=>{
+              setOrigin({lat:coords.latitude,lng:coords.longitude});setGps("Location active on this page.");
+            },()=>setGps("Location permission unavailable. Metro filters still work."),{timeout:12000});
+          }}>{origin?"Clear my location":"Use my location"}</button>
+          <p className={styles.wide}>{gps} Straight-line distances only. Distance filters exclude offices without pins. Metro data © <a href="https://bharatlas.com/view/urban_rail_stations">OpenStreetMap via Bharatlas</a> (ODbL).</p>
+        </>}
         <label>Sort by<select value={filters.sort} onChange={e=>setFilters({...filters,sort:e.target.value})}>{["Newest","Lowest rent","Highest rent","Largest area","Lowest rent per sq ft"].map(item=><option key={item}>{item}</option>)}</select></label>
         <label><input type="checkbox" checked={filters.photos} onChange={e=>setFilters({...filters,photos:e.target.checked})}/> With photos only</label>
         <button className={styles.secondary} onClick={()=>{setFilters(initial);setSearch("");setFilter("All");}}>Reset filters</button>

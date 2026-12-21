@@ -10,6 +10,7 @@ import visits, { Slot } from "./visits.routes";
 const submission = z.object({
   title: z.string().trim().min(2).max(100),
   city: z.string().trim().min(2).max(80),
+  pin: z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180)}).strict().nullable().optional(),
   locality: z.string().trim().max(100).optional(),
   description: z.string().trim().max(1500).optional(),
   furnishing: z.enum(["Furnished", "Semi-furnished", "Unfurnished", ""]).optional(),
@@ -23,7 +24,7 @@ const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) })
 const router = Router();
 router.use("/visits", visits);
 router.use("/chat", chatRoutes);
-const fields = "title city area rent status createdAt __v locality furnishing description photos._id";
+const fields = "title city area rent status createdAt __v pin locality furnishing description photos._id";
 
 function handle(action: (req: Request, res: Response) => Promise<void>): RequestHandler {
   return (req, res, next) => { action(req, res).catch(next); };

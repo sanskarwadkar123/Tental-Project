@@ -81,7 +81,7 @@ async function run(){
       const image=await require("sharp")({create:{width:480,height:300,channels:3,background}}).jpeg().toBuffer();
       return {image,thumbnail:image};
     }));
-    await Listing.create([{...data,workspaceId:ws.id,locality:"Baner",photos},{...data,workspaceId:ws.id,title:"Garden House",city:"Mumbai",rent:67000},{...data,workspaceId:ws.id,title:"Lake Court",rent:48000,locality:"Kharadi"},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
+    await Listing.create([{...data,workspaceId:ws.id,locality:"Baner",photos,pin:{lat:18.49975,lng:73.85746}},{...data,workspaceId:ws.id,title:"Garden House",city:"Mumbai",rent:67000},{...data,workspaceId:ws.id,title:"Lake Court",rent:48000,locality:"Kharadi"},{...data,title:"Private"},{...data,title:"Pending",status:"Pending",workspaceId:ws.id}]);
     const p=latest=await browser.newPage();
     p.setDefaultTimeout(12000);
     await p.goto(base);
@@ -99,6 +99,17 @@ async function run(){
     await p.getByLabel("Browse city").selectOption("Pune");
     await p.getByLabel("Browse locality").selectOption("Baner");
     assert.equal(await p.locator("article").count(),1);
+    await p.context().grantPermissions(["geolocation"]);
+    await p.context().setGeolocation({latitude:18.49975,longitude:73.85746});
+    await p.getByLabel("Browse city").selectOption("");
+    await p.locator("summary").first().click();
+    await p.getByLabel("Distance to metro").selectOption("0.5");
+    assert.equal(await p.locator("article").count(),1);
+    await click(p,"Use my location");
+    await p.getByLabel("Distance from me").selectOption("1");
+    await p.getByLabel("Distance to metro").selectOption("");
+    assert.equal(await p.locator("article").count(),1);
+    assert.match(await p.locator('article a[href*="maps/dir"]').getAttribute("href"),/destination=18.49975,73.85746/);
     await click(p,"Next photo");
     await text(p,"2 / 2");
     await p.locator("article img").waitFor();
@@ -129,6 +140,11 @@ async function run(){
     await text(p,"Market Tower");
     assert.equal(await p.locator("article").count(),1);
     await check(p,"map");
+    await p.locator('.leaflet-marker-icon[title="Market Tower"]').click();
+    await p.locator(".leaflet-popup-content a").click();
+    await p.getByText(/Swargate · Pune Metro/).first().waitFor();
+    assert.match(await p.getByText("Walking route ↗").first().getAttribute("href"),/travelmode=walking/);
+    await p.goto(base+"/customers");
     await click(p,"Sign out");
     await p.waitForURL("**/offices?login=1");
     await p.fill("[name=email]",email);
@@ -144,6 +160,10 @@ async function run(){
   for(const [name,value] of Object.entries({title:"Riverside Tower",city:"Pune",rent:"80000",area:"1800",locality:"Baner"}))
     await owner.fill("[name="+name+"]",value);
   await check(owner,"editor");
+  await owner.locator('[aria-label="Office location map"].leaflet-container').click({position:{x:120,y:120}});
+  assert.ok(await owner.inputValue("[name=lat]"));
+  await owner.fill("[name=lat]","18.49975");
+  await owner.fill("[name=lng]","73.85746");
   await click(owner,"Submit for review");
   await text(owner,"Submitted for review.");
   await owner.getByText(/Details & manage photos/).click();

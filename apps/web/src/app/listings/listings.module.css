@@ -97,3 +97,6 @@
 .page[data-market=true] article>button{width:100%;margin-top:10px}
 .page[data-market=true] article>small{font-size:12px}
 .page[data-market=true] nav{scroll-margin-top:15px}
+
+.commute{margin:12px 0;color:#225543;line-height:1.7;font-size:14px}
+.commute a{text-decoration:underline}

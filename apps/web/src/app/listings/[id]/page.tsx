@@ -1,4 +1,5 @@
 "use client";
+import {LocationMap} from "../location";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -77,6 +78,7 @@ export default function PropertyDetails() {
           <h2>Office details</h2>
           <p>{row.furnishing || "Furnishing unspecified"}</p>
           <p style={{whiteSpace:"pre-wrap"}}>{row.description || "No additional details provided."}</p>
+          {row.pin?<LocationMap pin={row.pin}/>:<p>Exact location pending landlord confirmation.</p>}
           {row.owner && <p>Landlord · {row.owner.name} ({row.owner.email})</p>}
           {user?.role==="Tenant" && <>
             <Link className={styles.chatLink} href={"/rent-chat?office="+id}>Negotiate rent</Link>

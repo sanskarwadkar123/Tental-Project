@@ -72,8 +72,9 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
       <button onClick={()=>setView("Browse")}>Browse offices</button>
     </>:<>
       {view==="Map search"&&<>
-        <p>Choose a city pin to filter the offices below. Pins show approximate city centres.</p>
-        <Suspense fallback={<p>Loading map…</p>}><OfficeMap counts={JSON.stringify([...counts])} select={chooseCity}/></Suspense>
+        <p>Orange dots mark landlord-provided locations. Green labels group offices without a pin by approximate city centre. Zoom in or select a locality below.</p>
+        <Suspense fallback={<p>Loading map…</p>}><OfficeMap pins={JSON.stringify(results.filter(x=>x.pin).map(x=>({id:x._id,title:x.title,...x.pin})))}
+          counts={JSON.stringify([...new Set(results.filter(x=>!x.pin).map(x=>x.city))].map(c=>[c,results.filter(x=>!x.pin&&x.city===c).length]))} select={chooseCity}/></Suspense>
         <div className={css.fields}>
           <label>Map city<select aria-label="Map city" value={city} onChange={e=>{setCity(e.target.value);setArea("");}}>
             <option value="">All cities</option>{Array.from(new Set([...counts.keys(),city])).filter(Boolean).map(c=><option key={c} value={c}>{c} ({counts.get(c)||0})</option>)}
