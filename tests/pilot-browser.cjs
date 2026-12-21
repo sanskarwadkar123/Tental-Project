@@ -55,13 +55,14 @@ async function run(){
   db=await MongoMemoryReplSet.create({replSet:{count:1}});
   Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
     MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
+  const apiRequire=require("module").createRequire(path.resolve(__dirname,"../apps/api/package.json"));
   const pushes=[];
   if(process.env.QA_MARKET){
-    const push=require("web-push");
+    const push=apiRequire("web-push");
     const pair=push.generateVAPIDKeys();
     process.env.VAPID_PUBLIC_KEY=pair.publicKey;
     process.env.VAPID_PRIVATE_KEY=pair.privateKey;
-    require.cache[require.resolve("web-push")].exports={...push,sendNotification:async(device,payload,opts)=>{
+    require.cache[apiRequire.resolve("web-push")].exports={...push,sendNotification:async(device,payload,opts)=>{
       assert.ok(push.generateRequestDetails(device,payload,opts).headers.Authorization);
       pushes.push(JSON.parse(payload));
     }};
@@ -237,7 +238,7 @@ async function run(){
     await p.getByText(/Swargate · Pune Metro/).first().waitFor();
     assert.match(await p.getByText("Walking route ↗").first().getAttribute("href"),/travelmode=walking/);
     const fakeDevice={endpoint:"https://fcm.googleapis.com/fcm/send/QA",keys:{
-      auth:randomBytes(16).toString("base64url"),p256dh:require("web-push").generateVAPIDKeys().publicKey}};
+      auth:randomBytes(16).toString("base64url"),p256dh:apiRequire("web-push").generateVAPIDKeys().publicKey}};
     const device=await fetch(api+"/api/v1/listings/alerts/device",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(fakeDevice)});
     assert.equal(device.status,200);
     const registered=await require("mongoose").model("ListingDevice").findOne().lean();
