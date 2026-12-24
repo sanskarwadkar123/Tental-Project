@@ -1,11 +1,11 @@
-// Run from apps/web with node --require tsx/cjs --test tests/dashboards.test.cjs
+// Run from apps/web with node --import tsx --test tests/dashboards.test.cjs
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 const dom = new JSDOM("<body></body>", { url: "https://example.test/" });
 const { window } = dom;
 Object.assign(globalThis, {
-  window, self: window, document: window.document, location: window.location,
+  window, Event: window.Event, self: window, document: window.document, location: window.location,
   HTMLElement: window.HTMLElement, Node: window.Node, FormData: window.FormData,
   getComputedStyle: window.getComputedStyle.bind(window),
   requestIdleCallback: () => 0, cancelIdleCallback: () => {},
