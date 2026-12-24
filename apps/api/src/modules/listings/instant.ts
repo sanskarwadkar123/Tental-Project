@@ -19,10 +19,15 @@ router.get("/:listing",requireRoles("Tenant"),async(req,res,next)=>{
       res.status(404).json({message:"Office unavailable."});return;
     }
     const tenant=req.user!.id;
-    const client=await Client.findOne({tenantUser:tenant,status:{$ne:"Inactive"}}).select("assignedConsultant");
-    const assigned=client?.assignedConsultant;
-    const scheduled=await Slot.findOne({tenant,listing,state:"Scheduled"}).select("start");
-    const options=await Slot.find({listing,state:"Open",start:{$gt:new Date()}}).select("start").sort({start:1}).lean();
+    const [client,scheduled,options]=await Promise.all([
+      Client.findOne({tenantUser:tenant,status:{$ne:"Inactive"}}).select("assignedConsultant"),
+      Slot.findOne({tenant,listing,state:"Scheduled"}).select("start"),
+      Slot.find({listing,state:"Open",start:{$gt:new Date()}}).select("start").sort({start:1}).lean()
+    ]);
+    if(scheduled||!client||!options.length){
+      res.set("Cache-Control","private, no-store").json({data:[],scheduled,linked:!!client});return;
+    }
+    const assigned=client.assignedConsultant;
     const team=client?await User.find({...active,...(assigned?{_id:assigned}:{})}).select("_id").lean():[];
     const busy=await Slot.find({state:"Scheduled",start:{$in:options.map(s=>s.start)},$or:[{tenant},{consultant:{$in:team.map(c=>c._id)}}]}).select("tenant start consultant").lean();
     const data=scheduled?[]:options.filter(s=>{

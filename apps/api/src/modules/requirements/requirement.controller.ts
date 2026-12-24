@@ -288,7 +288,7 @@ export async function updateRequirement(
         ...scope,
       },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     )
       .populate("client", "name company email")
       .populate("engagement", "title engagementType status");

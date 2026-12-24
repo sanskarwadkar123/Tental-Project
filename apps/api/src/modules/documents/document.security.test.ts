@@ -67,7 +67,7 @@ test("business resource endpoints enforce role and client access", async () => {
       status: "Active",
     });
 
-    const clients = await Client.create([
+    const clients: mongoose.HydratedDocument<import("../clients/client.model").IClient>[] = await Client.create([
       { name: "Client A", company: "A", email: `a${suffix}@example.test`, phone: "1234567890", tenantUser: tenantA._id, assignedConsultant: consultantA._id },
       { name: "Client B", company: "B", email: `b${suffix}@example.test`, phone: "1234567890", tenantUser: tenantB._id, assignedConsultant: consultantB._id },
     ]);
@@ -81,7 +81,7 @@ test("business resource endpoints enforce role and client access", async () => {
         status: "Active",
       }))
     );
-    const requirements = await Requirement.create(
+    const requirements: mongoose.HydratedDocument<import("../requirements/requirement.model").IRequirement>[] = await Requirement.create(
       clients.map((client, index) => ({
         title: `Client ${index === 0 ? "A" : "B"} requirement`,
         client: client._id,

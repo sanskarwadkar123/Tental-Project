@@ -275,7 +275,7 @@ export async function updateProperty(
     const updated = await Property.findByIdAndUpdate(
       req.params.id,
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     res.status(200).json({

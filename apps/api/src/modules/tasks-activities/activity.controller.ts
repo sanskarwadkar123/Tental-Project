@@ -293,7 +293,7 @@ export async function updateActivity(req: Request, res: Response, next: NextFunc
     const activity = await Activity.findOneAndUpdate(
       { _id: req.params.id, ...scope },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).populate("task", "title status priority");
 
     res.status(200).json({

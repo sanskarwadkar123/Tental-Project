@@ -101,7 +101,7 @@ export async function generateMatches(
           },
           {
             upsert: true,
-            new: true,
+            returnDocument: "after",
             runValidators: true,
           }
         )
@@ -220,7 +220,7 @@ export async function updateMatchStatus(
     const match = await Match.findOneAndUpdate(
       { _id: id },
       { status },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     if (!match) {

@@ -42,7 +42,7 @@ router.param("id", (_req, res, next, id) => {
 const viewers = requireRoles("Admin", "Super Admin", "Tenant", "Landlord");
 function visibility(req: Request) {
   const { role, id } = req.user!;
-  return role === "Landlord" ? { owner: id } : role === "Tenant" ? { status: "Approved" } : {};
+  return role === "Landlord" ? { owner: id } : role === "Tenant" ? { status: "Approved" as const } : {};
 }
 
 router.get(["/", "/:id"], viewers, handle(async (req, res) => {
@@ -102,7 +102,7 @@ router.post("/:id/photos", requireRoles("Landlord"), upload, handle(async (req, 
     return;
   }
   const filter = { _id: req.params.id, owner: req.user!.id, __v: revision.data,
-    status: { $ne: "Withdrawn" }, "photos.7": { $exists: false } };
+    status: { $ne: "Withdrawn" as const }, "photos.7": { $exists: false } };
   if (!await Listing.exists(filter)) {
     res.status(409).json({ message: "Listing changed, unavailable or already has eight photos. Refresh the page." });
     return;

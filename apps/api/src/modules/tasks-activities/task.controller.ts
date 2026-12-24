@@ -278,7 +278,7 @@ export async function updateTask(
     const task = await Task.findOneAndUpdate(
       { _id: req.params.id, ...scope },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     res.status(200).json({

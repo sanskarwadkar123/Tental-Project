@@ -167,7 +167,7 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
         $set: { acceptedAt: now },
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
@@ -207,7 +207,7 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
             $set: { tenantUser: user._id },
           },
           {
-            new: true,
+            returnDocument: "after",
           }
         );
 

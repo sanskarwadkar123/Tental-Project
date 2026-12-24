@@ -17,6 +17,23 @@ if (devEmailCapture && nodeEnv !== "development") {
   throw new Error("DEV_EMAIL_CAPTURE can only be enabled when NODE_ENV=development.");
 }
 
+if (process.env.VERCEL_ENV === "production") {
+  let uri: URL;
+  try {
+    uri = new URL(process.env.MONGODB_URI ?? "");
+  } catch {
+    throw new Error("Invalid production database configuration");
+  }
+  const insecure = Array.from(uri.searchParams).some(([key, value]) =>
+    /^(tls|ssl)$/i.test(key) ? value !== "true" : /^(tlsInsecure|tlsAllowInvalidCertificates|tlsAllowInvalidHostnames|tlsDisableCertificateRevocationCheck|tlsDisableOCSPEndpointCheck)$/i.test(key) && value !== "false"
+  );
+  if (uri.protocol !== "mongodb+srv:" || uri.hostname !== "cluster0.jjouy4x.mongodb.net" ||
+      uri.pathname !== "/tenant_representation" || insecure || !uri.password ||
+      !uri.username || decodeURIComponent(uri.username) !== process.env.RICOZZ_DB_USER?.trim()) {
+    throw new Error("Production database configuration rejected");
+  }
+}
+
 export const env = {
   port: Number(process.env.PORT ?? 5000),
   nodeEnv,

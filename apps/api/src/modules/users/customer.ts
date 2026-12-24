@@ -56,7 +56,7 @@ export const issueCode:RequestHandler=async(req,res,next)=>{
 
 async function consume(id:string,code:string){
   const active={_id:id,expires:{$gt:new Date()},attempts:{$lt:5},digest:{$exists:true}};
-  const item=await Challenge.findOneAndUpdate(active,{$inc:{attempts:1}},{new:true});
+  const item=await Challenge.findOneAndUpdate(active,{$inc:{attempts:1}},{returnDocument: "after"});
   if(!item)return false;
   const used=await Challenge.deleteOne({_id:id,nonce:item.nonce,expires:{$gt:new Date()},digest:digest(id,item.nonce,code)});
   return used.deletedCount===1;

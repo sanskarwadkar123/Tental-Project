@@ -15,7 +15,7 @@ import {
 
 type AuthUser = NonNullable<Request["user"]>;
 
-type ProposalFilter = mongoose.FilterQuery<
+type ProposalFilter = mongoose.QueryFilter<
   mongoose.InferSchemaType<typeof Proposal.schema>
 >;
 
@@ -353,7 +353,7 @@ export async function updateProposal(
       },
       parsed.data,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     ).populate(proposalPopulation);

@@ -62,7 +62,7 @@ export async function requireAuth(
   let decoded: string | jwt.JwtPayload;
 
   try {
-    decoded = jwt.verify(token, env.jwtSecret);
+    decoded = jwt.verify(token, env.jwtSecret,{algorithms:["HS256"]});
   } catch (error) {
     if (error instanceof JsonWebTokenError) {
       res.status(401).json({

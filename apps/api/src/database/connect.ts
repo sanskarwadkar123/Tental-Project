@@ -53,7 +53,7 @@ async function initializeDatabase(): Promise<void> {
     console.warn("MONGODB_URI is not configured. Starting API without database connection.");
     return;
   }
-  await mongoose.connect(env.mongoUri);
+  await mongoose.connect(env.mongoUri,{maxPoolSize:10,minPoolSize:0,maxIdleTimeMS:60000,serverSelectionTimeoutMS:12000});
   await Workspace.updateOne(
     { _id: LEGACY_WORKSPACE_ID },
     {
@@ -76,14 +76,11 @@ async function initializeDatabase(): Promise<void> {
 }
 
 export function connectDatabase(): Promise<void> {
-  if (mongoose.connection.readyState === 1) {
-    return Promise.resolve();
-  }
-  if (!connectionPromise) {
-    connectionPromise = initializeDatabase().catch(error => {
-      connectionPromise = undefined;
-      throw error;
-    });
-  }
+  if (connectionPromise) return connectionPromise;
+  if (mongoose.connection.readyState === 1) return Promise.resolve();
+  connectionPromise = initializeDatabase().catch(async error => {
+    await mongoose.disconnect().catch(()=>undefined);
+    throw error;
+  }).finally(()=>{connectionPromise=undefined;});
   return connectionPromise;
 }

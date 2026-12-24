@@ -312,7 +312,7 @@ export async function updateSiteVisit(
     const siteVisit = await SiteVisit.findOneAndUpdate(
       { _id: req.params.id, ...scope },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     )
       .select(getSiteVisitProjection(req))
       .populate(populateSiteVisit);

@@ -60,7 +60,7 @@ router.get("/",async(req,res,next)=>{
     const [user,events,slots]=await Promise.all([
       User.findById(id).select("_id +alertsReadAt"),
       Notice.find({recipient:id,at:{$lte:now}}).sort({at:-1}).limit(50).lean(),
-      person?Slot.find({[person]:id,state:"Scheduled",start:{$gt:now,$lte:new Date(+now+24*hour)}}).sort({start:1}).lean():[]
+      person?Slot.find({[person]:id,state:"Scheduled",start:{$gt:now,$lte:new Date(+now+24*hour)}}).select("listing start updatedAt").sort({start:1}).lean():[]
     ]);
     const data=events.map(e=>({id:String(e._id),text:e.text,href:e.href,at:e.at}));
     const offices=slots.length?await Listing.find({_id:{$in:slots.map(s=>s.listing)},status:"Approved"}).select("title").lean():[];

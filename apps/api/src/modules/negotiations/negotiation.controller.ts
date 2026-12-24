@@ -342,7 +342,7 @@ export async function updateNegotiation(
     const negotiation = await Negotiation.findOneAndUpdate(
       { _id: req.params.id, ...scope },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).populate(getNegotiationPopulation(req.user));
 
     if (!negotiation) {

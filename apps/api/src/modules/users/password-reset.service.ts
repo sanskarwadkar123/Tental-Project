@@ -131,7 +131,7 @@ export async function verifyPasswordResetOtp(email: string, otp: string): Promis
         passwordResetOtpAttempts: 1,
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   return claimed ? resetToken : null;
@@ -160,7 +160,7 @@ export async function resetPassword(
         passwordResetOtpAttempts: 1,
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   return Boolean(result);

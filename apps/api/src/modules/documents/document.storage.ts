@@ -17,7 +17,7 @@ export function storeDocument(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const upload = documentBucket().openUploadStream(filename, {
-      contentType,
+      metadata:{contentType},
     });
     upload.once("error", reject);
     upload.once("finish", () => resolve(String(upload.id)));

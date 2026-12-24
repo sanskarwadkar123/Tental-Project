@@ -255,7 +255,7 @@ export async function updateClient(
       },
       validation.data,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );

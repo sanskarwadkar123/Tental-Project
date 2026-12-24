@@ -326,7 +326,7 @@ export async function updateEngagement(
       },
       parsed.data,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     ).populate("client", "name company email");

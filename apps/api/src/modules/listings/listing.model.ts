@@ -17,4 +17,6 @@ const schema = new Schema({
 schema.plugin(workspaceScopedPlugin);
 schema.index({ workspaceId: 1, status: 1, createdAt: -1 });
 schema.index({ workspaceId: 1, owner: 1 });
+schema.index({workspaceId:1,enquiries:1,createdAt:-1});
+schema.index({workspaceId:1,owner:1,createdAt:-1});
 export const Listing = model("Listing", schema);

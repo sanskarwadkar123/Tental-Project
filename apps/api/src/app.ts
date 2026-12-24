@@ -37,7 +37,19 @@ app.set("trust proxy", 1);
 // GLOBAL MIDDLEWARE
 // ============================================
 
+app.disable("x-powered-by");
 app.use(helmet());
+app.use("/api/v1",(_req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  const started = Date.now();
+  res.once("finish", () => {
+    const ms = Date.now() - started;
+    const metrics = { status: res.statusCode, method: _req.method, ms, route: _req.route?.path };
+    if (res.statusCode >= 500) console.error("API failure", metrics);
+    else if (ms >= 3000) console.warn("Slow API request", metrics);
+  });
+  next();
+});
 app.use(cors({ origin: [env.clientOrigin, "https://ricozz-offices.vercel.app"], credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -169,7 +181,12 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
-  console.error("API Error:", error);
+  if(err.type==="entity.too.large"){
+    res.status(413).json({success:false,message:"Request body too large."});
+    return;
+  }
+  // Database and validation errors may include contact details or credentials.
+  console.error("API request failed",err.name,typeof err.code==="number"?err.code:undefined);
 
   if (err.code === 11000) {
     res.status(409).json({

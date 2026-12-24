@@ -1,6 +1,6 @@
 
 import type { Request, Response, NextFunction } from "express";
-import mongoose, { type FilterQuery } from "mongoose";
+import mongoose, { type QueryFilter } from "mongoose";
 
 import Lease, { type ILease } from "./lease.model";
 import Client from "../clients/client.model";
@@ -44,7 +44,7 @@ function sanitizeLease(lease: any, role: string) {
 
 async function getLeaseScope(
   req: Request
-): Promise<FilterQuery<ILease> | null> {
+): Promise<QueryFilter<ILease> | null> {
   if (!req.user) return null;
 
   const { id, role } = req.user;
@@ -360,7 +360,7 @@ export async function updateLease(
     const lease = await Lease.findOneAndUpdate(
       { _id: req.params.id, ...scope },
       parsed.data,
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).populate(getPopulation(req.user!.role));
 
     if (!lease) {

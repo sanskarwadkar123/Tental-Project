@@ -37,16 +37,24 @@ router.get("/",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>
   const consultants = landlord ? [] : await User.find({...active,...(tenant || consultant ?
     {_id:{$in:clients.map(c=>c.assignedConsultant).filter(Boolean)}} : {})}).select("name").lean();
   const slots=await Slot.find({listing:{$in:listings.map(l=>l._id)},
-    $or:[{state:"Open",start:{$gt:new Date()}},{state:{$ne:"Open"}}]}).sort({start:1}).lean();
+    $or:[{state:"Open",start:{$gt:new Date()}},{state:{$ne:"Open"},...(tenant?{tenant:me}:consultant?{tenant:{$in:clients.map(c=>c.tenantUser).filter(Boolean)}}:{})}]})
+    .select("listing tenant start state"+(landlord?"":" feedback rating")).sort({start:1}).lean();
+  const grouped=new Map<string,typeof slots>();
+  for(const slot of slots){
+    const key=String(slot.listing);
+    if(!grouped.has(key))grouped.set(key,[]);
+    grouped.get(key)!.push(slot);
+  }
+  const team=new Map(consultants.map(c=>[String(c._id),c]));
   const data = listings.flatMap(l=>{
-    const times=slots.filter(s=>String(s.listing)===String(l._id));
+    const times=grouped.get(String(l._id))||[];
     const hidden = tenant && l.status!=="Approved";
     if (hidden && !times.some(s=>String(s.tenant)===me)) return [];
     const base={listing:l._id,title:hidden ? "Unavailable listing" : l.title,city:hidden ? "" : l.city,status:hidden ? "Unavailable" : l.status};
     const contacts=landlord ? [""] : l.enquiries.map(String).filter(t=>tenant ? t===me : !consultant || people.has(t));
     return contacts.map(t=>{
       const client=people.get(t);
-      const assigned=consultants.find(c=>String(c._id)===String(client?.assignedConsultant));
+      const assigned=team.get(String(client?.assignedConsultant));
       return {...base, ...(landlord ? {} : {
         tenant:t, contacted:l.contacted?.some(v=>String(v)===t) || false,
         consultant:assigned?.name, linked:!!client && client.status!=="Inactive",

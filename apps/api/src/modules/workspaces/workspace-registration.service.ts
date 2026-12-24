@@ -164,7 +164,7 @@ export async function verifyWorkspaceRegistration(email: string, otp: string) {
   const workspace = await Workspace.findOneAndUpdate(
     { _id: user.workspaceId, status: "PendingVerification" },
     { $set: { status: "Active" } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!workspace) return null;
 
@@ -184,7 +184,7 @@ export async function verifyWorkspaceRegistration(email: string, otp: string) {
         emailVerificationOtpAttempts: 1,
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   ).select("_id name email role status workspaceId +tokenVersion");
 
   if (!verifiedUser) {
