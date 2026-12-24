@@ -10,6 +10,17 @@ import { Listing } from "./listing.model";
 import {Slot} from "./slot.model";
 export {Slot};
 import {notify,visitText} from "./notifications";
+import {Schema,model} from "mongoose";
+import {workspaceScopedPlugin} from "../workspaces/workspace-context";
+import {Thread} from "./chat.routes";
+const oid=Schema.Types.ObjectId;
+const pipelineSchema=new Schema({
+  listing:{type:oid,required:true},tenant:{type:oid,required:true},
+  note:String,due:Date,closed:Date,rent:Number,commission:Number,updatedBy:oid,
+},{timestamps:true,optimisticConcurrency:true});
+pipelineSchema.plugin(workspaceScopedPlugin);
+pipelineSchema.index({workspaceId:1,listing:1,tenant:1},{unique:true});
+const Pipeline=model("EnquiryProgress",pipelineSchema);
 const router = Router();
 const admin = ["Admin","Super Admin"] as const;
 const staff = [...admin,"Consultant"] as const;
@@ -46,6 +57,10 @@ router.get("/",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>
     grouped.get(key)!.push(slot);
   }
   const team=new Map(consultants.map(c=>[String(c._id),c]));
+  const progress=landlord||tenant ? [] : await Pipeline.find({listing:{$in:listings.map(l=>l._id)},
+    ...(consultant?{tenant:{$in:clients.map(c=>c.tenantUser).filter(Boolean)}}:{})})
+    .select("listing tenant note due closed rent __v"+(consultant?"":" commission")).lean();
+  const byPair=new Map(progress.map(p=>[String(p.listing)+String(p.tenant),p]));
   const data = listings.flatMap(l=>{
     const times=grouped.get(String(l._id))||[];
     const hidden = tenant && l.status!=="Approved";
@@ -58,7 +73,7 @@ router.get("/",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>
       return {...base, ...(landlord ? {} : {
         tenant:t, contacted:l.contacted?.some(v=>String(v)===t) || false,
         consultant:assigned?.name, linked:!!client && client.status!=="Inactive",
-        ...(!tenant ? {client} : {}),
+        ...(!tenant ? {client,progress:byPair.get(String(l._id)+t)} : {}),
       }), slots:times.filter(s=>landlord || (s.state==="Open" ? l.status==="Approved" : String(s.tenant)===t))
         .map(s=>({id:s._id,start:s.start,state:s.state,...(!landlord ? {feedback:s.feedback,rating:s.rating} : {})}))};
     });
@@ -76,6 +91,42 @@ router.post("/assign",requireRoles(...admin),route(async(req,res)=>{
   const result=await Client.updateOne({tenantUser:tenant,status:{$ne:"Inactive"}},{$set:{assignedConsultant:consultant}});
   if(!result.matchedCount) return fail(res,"Link an active client record in CRM first.");
   if(result.modifiedCount)await notify([tenant,consultant],"Consultant assigned to your enquiries");
+  res.json({success:true});
+}));
+
+router.post("/progress",requireRoles(...staff),route(async(req,res)=>{
+  const base=z.object({listing:id,tenant:id,version:z.number().int().min(-1)});
+  const input=z.discriminatedUnion("action",[
+    base.extend({action:z.literal("follow"),due:z.string().datetime(),note:z.string().trim().min(1).max(500)}).strict(),
+    base.extend({action:z.literal("close"),commission:z.number().int().min(0).max(1000000000)}).strict()
+  ]).safeParse(req.body);
+  if(!input.success)return fail(res,"Check the follow-up or commission.",400);
+  const body=input.data;
+  const {listing,tenant,version}=body;
+  if(req.user!.role==="Consultant" && (body.action==="close" ||
+    !await Client.exists({tenantUser:tenant,assignedConsultant:req.user!.id})))return fail(res,"Access denied.",403);
+  const office=await Listing.findOne({_id:listing,enquiries:tenant}).select("rent status __v");
+  if(!office)return fail(res);
+  const record=await Pipeline.findOne({listing,tenant}) ?? new Pipeline({listing,tenant});
+  if(record.closed || version!==(record.isNew?-1:record.__v))return fail(res);
+  if(body.action==="close"){
+    const deal=await Thread.findOne({listing,tenant,revision:office.__v,rent:office.rent}).select("agreed");
+    if(office.status!=="Approved"||!deal?.agreed || deal.agreed<Math.ceil(office.rent*0.965) || deal.agreed>office.rent)
+      return fail(res,"A current accepted price is required before closing.");
+    record.rent=deal.agreed;
+    record.commission=body.commission;
+    record.closed=new Date();
+    record.due=undefined;
+  }else{
+    if(Date.parse(body.due)<=Date.now())return fail(res,"Choose a future follow-up.",400);
+    record.note=body.note;
+    record.due=new Date(body.due);
+  }
+  record.set("updatedBy",req.user!.id);
+  try{await record.save();}catch(e){
+    if(e instanceof Error && (e.name==="VersionError"||("code" in e && e.code===11000)))return fail(res);
+    throw e;
+  }
   res.json({success:true});
 }));
 

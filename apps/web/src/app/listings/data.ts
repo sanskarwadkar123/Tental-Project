@@ -7,6 +7,7 @@ export type Listing = {
   pin?: {lat:number;lng:number}|null;
   description?: string; locality?: string; furnishing?: string;
   photos?: { _id: string }[];
+  reviews?: {average:number;count:number};
   saved?: boolean; enquired?: boolean; owner?: Contact; enquiries?: Contact[];
 };
 const api = process.env.NEXT_PUBLIC_API_URL;

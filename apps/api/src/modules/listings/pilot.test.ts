@@ -118,6 +118,17 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.deepEqual((await outsider("GET",board)).data,[]);
   assert.equal((await consultant("GET",board)).data[0].client.company,"Pilot");
   await consultant("POST",board+"/contact",{listing:id,tenant});
+  const follow={listing:id,tenant,version:-1,action:"follow",note:"Internal only",due:new Date(Date.now()+86400000).toISOString()};
+  await outsider("POST",board+"/progress",follow,403);
+  await consultant("POST",board+"/progress",follow);
+  await consultant("POST",board+"/progress",follow,409);
+  assert.ok(!JSON.stringify(await client("GET",board)).includes("Internal only"));
+  const close={listing:id,tenant,version:0,action:"close",commission:2000};
+  await consultant("POST",board+"/progress",close,403);
+  await admin("POST",board+"/progress",close);
+  await admin("POST",board+"/progress",close,409);
+  assert.ok(!JSON.stringify(await consultant("GET",board)).includes("commission"));
+  assert.equal((await admin("GET",board)).data.find((r:{tenant:string})=>r.tenant===tenant).progress.rent,41000);
   await outsider("POST",board+"/book",{slot,tenant},409);
   const race = await Promise.all([client("POST",board+"/book",{slot,tenant},"race"),
     consultant("POST",board+"/book",{slot,tenant},"race")]);
@@ -161,8 +172,12 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await owner("PUT", path, { ...changes, version: 2, rent: 82000 });
   await admin("PATCH", path, { status: "Approved", version: 2 }, 409);
   await admin("PATCH", path, { status: "Rejected", version: 3 });
-  await owner("PUT", path, { ...changes, version: 4 });
+  await owner("PUT", path, { ...changes, version: 4, rent:40000 });
+  const drops=async()=> (await client("GET",alerts)).data.filter((item:{text:string})=>item.text.includes("Price drop"));
+  assert.equal((await drops()).length,0);
   await admin("PATCH", path, { status: "Approved", version: 5 });
+  assert.equal((await drops()).length,1);
+  assert.equal((await client()).data[0].reviews.average,5);
   assert.equal((await client()).data[0].title, "Studio");
   await owner("POST",board+"/availability",availability,201);
   const openSlot=(await client("GET",board)).data[0].slots.find((entry:{state:string})=>entry.state==="Open");

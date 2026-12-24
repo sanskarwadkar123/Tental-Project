@@ -76,8 +76,11 @@ router.get(["/", "/:id"], viewers, handle(async (req, res) => {
   const query = Listing.find(scope).sort({ createdAt: -1 }).select(fields);
   if (role === "Tenant") {
     const rows = await query.select("enquiries savedBy").lean();
+    const reviews=await Slot.aggregate([{$match:{listing:{$in:rows.map(x=>x._id)},state:"Completed",rating:{$gte:1}}},
+      {$group:{_id:"$listing",average:{$avg:"$rating"},count:{$sum:1}}}]);
+    const ratings=new Map(reviews.map(x=>[String(x._id),{average:x.average,count:x.count}]));
     send(rows.map(({ enquiries, savedBy, ...row }) => ({
-      ...row, saved: !!savedBy?.some(value => String(value) === id), enquired: enquiries.some(value => String(value) === id),
+      ...row, reviews:ratings.get(String(row._id)), saved: !!savedBy?.some(value => String(value) === id), enquired: enquiries.some(value => String(value) === id),
     })));
     return;
   }
@@ -185,9 +188,11 @@ router.put("/:id", requireRoles("Landlord"), handle(async (req, res) => {
     return;
   }
   const { version, ...details } = parsed.data;
+  const previous=await Listing.findOne({_id:req.params.id,owner:req.user!.id,__v:version,status:"Approved"})
+    .select("rent").lean();
   const result = await Listing.updateOne(
     { _id: req.params.id, owner: req.user!.id, __v: version, status: { $ne: "Withdrawn" } },
-    { $set: { ...details, status: "Pending" }, $inc: { __v: 1 } },
+    { $set: { ...details, ...(previous?{approvedRent:previous.rent}:{}), status: "Pending" }, $inc: { __v: 1 } },
   );
   if (!result.matchedCount) {
     res.status(409).json({ message: "Listing changed or unavailable. Refresh before editing." });
@@ -223,10 +228,15 @@ router.patch("/:id", requireRoles("Admin", "Super Admin"), handle(async (req, re
     res.status(400).json({ message: "Choose approve or reject." });
     return;
   }
-  const result = await Listing.updateOne({ _id: req.params.id, status: "Pending", __v: parsed.data.version }, { $set: {status: parsed.data.status}, $inc: {__v: 1} });
+  const approved=parsed.data.status==="Approved" ? await Listing.findOne({_id:req.params.id,status:"Pending",__v:parsed.data.version})
+    .select("approvedRent rent savedBy title").lean() : null;
+  const result = await Listing.updateOne({ _id: req.params.id, status: "Pending", __v: parsed.data.version }, { $set: {status: parsed.data.status,...(approved?{approvedRent:approved.rent}:{})}, $inc: {__v: 1} });
   if (!result.matchedCount) {
     res.status(409).json({ message: "The listing changed. Review the latest details. Refresh the page." });
     return;
+  }
+  if(approved?.approvedRent && approved.rent<approved.approvedRent && approved.savedBy.length){
+    await notify(approved.savedBy,"Price drop · "+approved.title+" · ₹"+approved.rent.toLocaleString("en-IN")+"/month",false,"/listings/"+approved._id);
   }
   res.json({ success: true });
 }));

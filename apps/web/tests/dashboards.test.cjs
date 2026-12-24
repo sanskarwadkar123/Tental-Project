@@ -136,10 +136,20 @@ test("enquiry controls for landlord, admin, consultant and tenant", async t => {
       fireEvent.click(screen.getByText("Assign client"));
       await screen.findByText("CRM consultant assigned.");
       assert.equal(changes[0].consultant,"agent");
+      fireEvent.change(screen.getByLabelText("Commission (₹)"),{target:{value:"2000"}});
+      fireEvent.click(screen.getByText("Close agreed deal"));
+      await screen.findByText("Deal recorded.");
+      assert.equal(changes[1].commission,2000);
     } else if (role==="Consultant") {
       fireEvent.click(screen.getByText("Book visit"));
       await screen.findByText("Visit scheduled.");
       assert.deepEqual(changes[0],{tenant:"tenant",slot:"time"});
+      assert.equal(screen.queryByText("Close agreed deal"),null);
+      fireEvent.change(screen.getByLabelText("Next follow-up (IST)"),{target:{value:"2030-01-01T12:30"}});
+      fireEvent.change(screen.getByLabelText("Staff note"),{target:{value:"Call back"}});
+      fireEvent.click(screen.getByText("Save follow-up"));
+      await screen.findByText("Follow-up saved.");
+      assert.equal(changes[1].due,"2030-01-01T07:00:00.000Z");
     } else {
       fireEvent.change(screen.getByLabelText("Rating"),{target:{value:"4"}});
       fireEvent.change(screen.getByLabelText("Feedback for Ricozz"),{target:{value:"Good fit"}});

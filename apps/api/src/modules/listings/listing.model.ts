@@ -10,6 +10,7 @@ const schema = new Schema({
   pin: {type: new Schema({lat:{type:Number,required:true,min:-90,max:90},lng:{type:Number,required:true,min:-180,max:180}}, {_id:false}),default:undefined},
   locality: String, description: String, furnishing: String,
   photos: [{ image: Buffer, thumbnail: Buffer }],
+  approvedRent: Number,
   savedBy: [Schema.Types.ObjectId],
   contacted: [Schema.Types.ObjectId],
   enquiries: [{ type: Schema.Types.ObjectId, ref: "User" }],

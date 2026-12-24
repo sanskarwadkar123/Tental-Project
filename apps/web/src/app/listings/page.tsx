@@ -94,6 +94,12 @@ export default function Listings() {
     if (tab === "With enquiries") return !!row.enquiries?.length;
     return tab === "All" || row.status === tab;
   }
+  const signature=(r:Listing)=>[r.city,r.locality||"",r.title,r.area].join("|").toLowerCase().replace(/\s+/g,"");
+  const duplicates=new Map<string,number>();
+  if(admin)for(const r of rows)if(["Approved","Pending"].includes(r.status)){
+    const key=signature(r);
+    duplicates.set(key,(duplicates.get(key)||0)+1);
+  }
   const cities = Array.from(new Set(rows.map(row => row.city))).sort();
   const invalidRange = (filters.maxRent && +filters.minRent > +filters.maxRent) ||
     (filters.maxArea && +filters.minArea > +filters.maxArea);
@@ -146,6 +152,9 @@ export default function Listings() {
           }
         }}>Withdraw</button>
       </footer>}
+      {row.reviews && <p>★ {row.reviews.average.toFixed(1)} / 5 · {row.reviews.count} verified visit ratings</p>}
+      {admin && row.status==="Pending" && (duplicates.get(signature(row))||0)>1 &&
+        <p role="alert"><strong>Possible duplicate</strong> · Check the unit and landlord before approving. Another office matches this title, location and area.</p>}
       {admin && row.owner && <p>Landlord · {row.owner.name}<br/>{row.owner.email}</p>}
       {admin && row.status === "Pending" && <footer>
         <button disabled={busy} onClick={() => save("/"+row._id,"PATCH","Listing approved.",{status:"Approved",version:row.__v})}>Approve</button>

@@ -93,6 +93,12 @@ export default function Offices(){
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy||!ready||!!user}>{busy?"Please wait…":login?"Log in":!sent?"Send verification code":landlord?"Verify and apply":"Verify and explore"} <ArrowRight size={18}/></button>
       </form>}
+      <details style={{marginTop:16,fontSize:14,lineHeight:1.6}}>
+        <summary>Pilot access, privacy &amp; support</summary>
+        <p>Access is by invitation while email verification is in test mode. If you cannot receive a code, contact the Ricozz representative who invited you.</p>
+        <p>Ricozz uses account and company information to review applications and coordinate enquiries. Staff manage follow-ups and appointments. Landlords can see your negotiation messages. Please keep identity documents and payment details out of chat.</p>
+        <p>Confirm office availability and ownership before making commitments. A price agreement in chat does not complete a lease. For a correction, deletion request or suspicious listing, share the office title with your Ricozz representative.</p>
+      </details>
     </div>
   </main>;
 }

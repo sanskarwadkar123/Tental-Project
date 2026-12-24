@@ -55,7 +55,7 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
   }
   const top=[...visible].sort((a,b)=>quality(b)-quality(a)||a.rent/a.area-b.rent/b.area).slice(0,6);
   const picks=visible.map(x=>({x,points:score(x)})).filter(({x,points})=>!x.saved&&!x.enquired&&points>0&&(!budget||x.rent<=Number(budget)))
-    .sort((a,b)=>b.points-a.points).slice(0,6).map(({x})=>x);
+    .sort((a,b)=>b.points-a.points || (b.x.reviews?.average??0)-(a.x.reviews?.average??0)).slice(0,6).map(({x})=>x);
   const results=view==="Featured offices"?top:view==="For you"?picks:view==="Map search"?
     visible.filter(x=>!city||(city===x.city&&(!area||area===x.locality))):visible;
   return <div className={css.shop}>

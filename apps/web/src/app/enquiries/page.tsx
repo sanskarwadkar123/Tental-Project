@@ -11,6 +11,7 @@ import local from "./visits.module.css";
 
 type Slot = { id:string; start:string; state:"Scheduled"|"Completed"|"Cancelled"|"Open"; feedback?:string; rating?:number };
 type Entry = {
+  progress?:{__v:number;note?:string;due?:string;closed?:string;rent?:number;commission?:number};
   listing:string; title:string; city:string; status:string; tenant?:string;
   client?:{ _id:string; company:string; name:string; email:string; phone:string; assignedConsultant?:string };
   linked?:boolean; contacted?:boolean; consultant?:string; slots:Slot[];
@@ -20,6 +21,8 @@ const formatter = new Intl.DateTimeFormat("en-IN", {
   timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",
 });
 function stage(row:Entry) {
+  if(row.progress?.closed)return "Closed";
+  if(row.progress?.due)return Date.parse(row.progress.due)<=Date.now()?"Overdue":"Follow-up";
   if (row.slots.some(s=>s.state==="Scheduled")) return "Scheduled";
   if (row.slots.some(s=>s.state==="Completed")) return "Completed";
   if (row.status!=="Approved") return "Unavailable";
@@ -84,7 +87,8 @@ export default function Enquiries() {
   const rows=board.data.filter(row=>
     (filter==="All" || (landlord ? row.slots.some(s=>s.state===filter) : stage(row)===filter)) &&
     [row.title,row.city,row.consultant,row.client?.company,row.client?.name,row.client?.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const tabs=landlord ? ["All","Open","Scheduled","Completed","Cancelled"] : ["All","New","Assigned","Contacted","Scheduled","Completed","Unavailable"];
+  const tabs=landlord ? ["All","Open","Scheduled","Completed","Cancelled"] : ["All",...(staff?["Overdue","Follow-up","Closed"]:[]),"New","Assigned","Contacted","Scheduled","Completed","Unavailable"];
+  const closed=board.data.filter(r=>r.progress?.closed);
   const slots=board.data.flatMap(row=>row.slots);
   return <main className={styles.page}>
     <header><strong>RICOZZ</strong><Link href={dashboardPath(user.role)}>Dashboard</Link>
@@ -99,6 +103,14 @@ export default function Enquiries() {
       <div><dt>Scheduled</dt><dd>{slots.filter(s=>s.state==="Scheduled").length}</dd></div>
       <div><dt>Completed</dt><dd>{slots.filter(s=>s.state==="Completed").length}</dd></div>
     </dl>
+    {staff && <p><strong>{board.data.filter(r=>stage(r)==="Overdue").length} overdue</strong> · {closed.length} closed deals
+      {admin && <> · ₹{closed.reduce((sum,r)=>sum+(r.progress?.commission??0),0).toLocaleString("en-IN")} commission recorded</>}</p>}
+    {admin && <details><summary>Consultant performance · current assignments</summary>
+      {board.consultants.map(c=>{
+        const assigned=board.data.filter(r=>r.client?.assignedConsultant===c._id);
+        return <p key={c._id}><strong>{c.name}</strong> · {assigned.length} enquiries · {assigned.filter(r=>r.contacted).length} contacted · {assigned.filter(r=>r.progress?.closed).length} closed</p>
+      })}
+    </details>}
     <div className={styles.tools}>
       <label><input type="search" aria-label="Search enquiries" placeholder={staff ? "Find an enquiry" : "Property or city"} value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <button disabled={busy} onClick={()=>{setNotice("");setRevision(n=>n+1);}}>Refresh</button>
@@ -133,6 +145,31 @@ export default function Enquiries() {
           </select></label>
           <button disabled={busy || !board.consultants.length}>Assign client</button>
         </form>}
+        {staff && row.progress?.note && <p style={{overflowWrap:"anywhere"}}>Staff note · {row.progress.note}</p>}
+        {staff && row.progress?.due && <p>Follow up by {formatter.format(new Date(row.progress.due))} IST</p>}
+        {staff && (row.progress?.closed ? <p>Closed · {formatter.format(new Date(row.progress.closed))} · ₹{row.progress.rent?.toLocaleString("en-IN")} / month
+          {admin && <> · ₹{row.progress.commission?.toLocaleString("en-IN")} commission</>}</p> :
+          <details key={row.progress?.__v??-1}><summary>Manage follow-up{admin?" & deal":""}</summary>
+            <form onSubmit={e=>{
+              e.preventDefault();
+              const values=new FormData(e.currentTarget);
+              void save("progress",{...enquiry,version:row.progress?.__v??-1,action:"follow",
+                due:new Date(values.get("due")+":00+05:30").toISOString(),note:values.get("note")},"Follow-up saved.");
+            }}>
+              <label>Next follow-up (IST)<input type="datetime-local" name="due" required/></label>
+              <label>Staff note<input name="note" required maxLength={500} defaultValue={row.progress?.note}/></label>
+              <button disabled={busy}>Save follow-up</button>
+            </form>
+            {admin && row.status==="Approved" && <form onSubmit={e=>{
+              e.preventDefault();
+              const commission=Number(new FormData(e.currentTarget).get("commission"));
+              if(window.confirm("Record this deal at the current accepted price with ₹"+commission+" commission? This is final. Manage listing availability separately."))
+                void save("progress",{...enquiry,version:row.progress?.__v??-1,action:"close",commission},"Deal recorded.");
+            }}>
+              <label>Commission (₹)<input type="number" required name="commission" min={0} max={1000000000}/></label>
+              <button disabled={busy}>Close agreed deal</button>
+            </form>}
+          </details>)}
         {staff && !row.contacted && <button disabled={busy} className={styles.secondary} onClick={()=>save("contact",enquiry,"Marked as contacted.")}>Mark contacted</button>}
         {landlord && available && <form onSubmit={event=>{
           event.preventDefault();
