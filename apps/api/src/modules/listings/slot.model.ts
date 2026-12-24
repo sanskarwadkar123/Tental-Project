@@ -19,4 +19,7 @@ for (const person of ["consultant","tenant"]) {
 schema.index({workspaceId:1,listing:1,tenant:1},{unique:true,partialFilterExpression:{state:"Scheduled"}});
 schema.index({workspaceId:1,listing:1,state:1,start:1});
 schema.index({workspaceId:1,state:1,start:1});
+for(const person of ["tenant","owner","consultant"]){
+  schema.index({workspaceId:1,[person]:1,state:1,start:1},{partialFilterExpression:{state:"Scheduled"}});
+}
 export const Slot = model("ListingVisit",schema);

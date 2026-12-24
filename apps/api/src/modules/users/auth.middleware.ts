@@ -90,7 +90,7 @@ export async function requireAuth(
   try {
     const user = await User.findById(decoded.sub).select(
       "_id marketplace +companyReview role status workspaceId +tokenVersion"
-    );
+    ).lean();
 
     if (!user || user.status !== "Active") {
       res.status(401).json({
@@ -101,7 +101,7 @@ export async function requireAuth(
     }
 
     const tokenVersion = typeof decoded.ver === "number" ? decoded.ver : 0;
-    if (tokenVersion !== user.tokenVersion) {
+    if (tokenVersion !== (user.tokenVersion ?? 0)) {
       res.status(401).json({
         success: false,
         message: "Authentication session has expired. Please sign in again.",
@@ -110,7 +110,7 @@ export async function requireAuth(
     }
 
     const workspaceId = user.workspaceId?.toString() ?? LEGACY_WORKSPACE_ID;
-    const workspace = await Workspace.findById(workspaceId).select("name slug status");
+    const workspace = await Workspace.findById(workspaceId).select("name slug status").lean();
     if (workspace && workspace.status !== "Active") {
       res.status(403).json({
         success: false,
@@ -127,7 +127,7 @@ export async function requireAuth(
     }
 
     req.user = {
-      id: user.id,
+      id: String(user._id),
       role: user.role,
       marketplace: user.marketplace,
       reviewState:user.companyReview?.state,

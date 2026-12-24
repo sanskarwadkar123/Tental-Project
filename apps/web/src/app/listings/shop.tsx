@@ -17,6 +17,7 @@ const measures:[string,(x:Listing)=>string][]=[
 ];
 type Props={browseVersion:number;rows:Listing[];visible:Listing[];account:string;card:(x:Listing,extra?:ReactNode)=>ReactNode};
 export default function Shop({browseVersion,rows,visible,account,card}:Props){
+  const [limit,setLimit]=useState(12);
   const [view,setView]=useState<View>("Browse");
   useEffect(()=>setView("Browse"),[browseVersion]);
   const [chosen,setChosen]=useState<string[]>([]);
@@ -45,6 +46,7 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
   const counts=new Map<string,number>();
   for(const x of visible)counts.set(x.city,(counts.get(x.city)||0)+1);
   const localities=Array.from(new Set(visible.filter(x=>x.city===city).map(x=>x.locality).filter(Boolean)));
+  useEffect(()=>{setLimit(12)},[view,city,area,browseVersion]);
   const history=rows.filter(x=>x.saved||x.enquired);
   function score(x:Listing){
     const matches=history.map(y=>
@@ -53,13 +55,13 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
       (Math.abs(x.rent-y.rent)<=y.rent*.2?3:0)+(Math.abs(x.area-y.area)<=y.area*.2?2:0));
     return Math.max(0,...matches)+(preferred===x.city?8:0)+(budget&&x.rent<=Number(budget)?6:0);
   }
-  const top=[...visible].sort((a,b)=>quality(b)-quality(a)||a.rent/a.area-b.rent/b.area).slice(0,6);
-  const picks=visible.map(x=>({x,points:score(x)})).filter(({x,points})=>!x.saved&&!x.enquired&&points>0&&(!budget||x.rent<=Number(budget)))
+  const top=visible.map(x=>({x,quality:quality(x)})).sort((a,b)=>b.quality-a.quality||a.x.rent/a.x.area-b.x.rent/b.x.area).slice(0,6).map(item=>item.x);
+  const picks=visible.filter(x=>!x.saved&&!x.enquired&&(!budget||x.rent<=Number(budget))).map(x=>({x,points:score(x)})).filter(({points})=>points>0)
     .sort((a,b)=>b.points-a.points || (b.x.reviews?.average??0)-(a.x.reviews?.average??0)).slice(0,6).map(({x})=>x);
   const results=view==="Featured offices"?top:view==="For you"?picks:view==="Map search"?
     visible.filter(x=>!city||(city===x.city&&(!area||area===x.locality))):visible;
   return <div className={css.shop}>
-    <div className={css.modes}>{views.map(([name,Icon])=>
+    <div className={css.modes} role="group" aria-label="Office views">{views.map(([name,Icon])=>
       <button key={name} aria-pressed={name===view} onClick={()=>setView(name)}><Icon size={17}/>{name}{name==="Compare"?" ("+selected.length+")":""}</button>)}</div>
     {view==="Compare"?<>
       <h2>Compare offices</h2>
@@ -100,12 +102,13 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
       {view==="Featured offices"&&<p>Up to six picks prioritise photos and complete listing details, then lower rent per square foot.</p>}
       {view==="Map search"&&!results.length&&<p>No matching offices in this area. Try another city or locality.</p>}
       {view==="Browse"&&<h2>Results · {results.length}</h2>}
-      <section>{results.map(x=>card(x,<div className={css.action}>
+      <section>{results.slice(0,limit).map(x=>card(x,<div className={css.action}>
         {top.includes(x)&&<span>★ Featured</span>}
         {picks.includes(x)&&<span>For you</span>}
         <label><input type="checkbox" checked={chosen.includes(x._id)} disabled={selected.length>=3&&!chosen.includes(x._id)} onChange={()=>toggle(x._id)}/> Compare</label>
       </div>))}</section>
-      {!!selected.length&&<div className={css.tray}><b>{selected.length} of 3 selected</b><button onClick={()=>(setView("Compare"),window.scrollTo(0,0))}>Compare now</button></div>}
+      {results.length>limit&&<button className={css.more} onClick={()=>setLimit(n=>n+12)}>Show more offices · {results.length-limit} remaining</button>}
+      {!!selected.length&&<div className={css.tray}><b>{selected.length} of 3 selected</b><button onClick={()=>(setView("Compare"),document.getElementById("results")?.scrollIntoView())}>Compare now</button></div>}
     </>}
   </div>;
 }

@@ -6,6 +6,7 @@ import {getCurrentWorkspaceId} from "../workspaces/workspace-context";
 import chatRoutes, {Thread} from "./chat.routes";
 import { Router, type Request, type Response, type RequestHandler } from "express";
 import { Listing } from "./listing.model";
+import {Types} from "mongoose";
 import sharp from "sharp";
 import multer from "multer";
 import { z } from "zod";
@@ -77,12 +78,14 @@ router.get(["/", "/:id"], viewers, handle(async (req, res) => {
   }
   const query = Listing.find(scope).sort({ createdAt: -1 }).select(fields);
   if (role === "Tenant") {
-    const rows = await query.select("enquiries savedBy").lean();
+    // Read at most the caller's membership, even on popular listings.
+    const membership={$elemMatch:{$eq:new Types.ObjectId(id)}};
+    const rows = await query.select({enquiries:membership,savedBy:membership}).lean();
     const reviews=await Slot.aggregate([{$match:{listing:{$in:rows.map(x=>x._id)},state:"Completed",rating:{$gte:1}}},
       {$group:{_id:"$listing",average:{$avg:"$rating"},count:{$sum:1}}}]);
     const ratings=new Map(reviews.map(x=>[String(x._id),{average:x.average,count:x.count}]));
     send(rows.map(({ enquiries, savedBy, ...row }) => ({
-      ...row, reviews:ratings.get(String(row._id)), saved: !!savedBy?.some(value => String(value) === id), enquired: enquiries.some(value => String(value) === id),
+      ...row, reviews:ratings.get(String(row._id)), saved: !!savedBy?.some(value => String(value) === id), enquired: !!enquiries?.some(value => String(value) === id),
     })));
     return;
   }

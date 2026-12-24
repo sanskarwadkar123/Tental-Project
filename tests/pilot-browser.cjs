@@ -262,12 +262,32 @@ async function run(){
     await p.fill("[name=password]",password);
     await click(p,"Log in");
     await text(p,"Market Tower");
+    await Listing.insertMany(Array.from({length:27},(_,i)=>({...data,workspaceId:ws.id,title:"Pilot Suite "+i,city:"Delhi"})));
+    await p.reload();
+    await text(p,"Results · 30");
+    assert.equal(await p.locator("article").count(),12);
+    await p.getByRole("button",{name:/Show more offices/}).click();
+    assert.equal(await p.locator("article").count(),24);
+    await p.getByLabel("Search properties").fill("baner tower");
+    await text(p,"Results · 1");
+    await text(p,"Market Tower");
+    await p.getByLabel("Search properties").fill("no-match");
+    await click(p,"Clear search and filters");
+    await text(p,"Results · 30");
+    await check(p,"large-catalogue");
     assert.deepEqual(errors,[]);
     console.log("Customer registration, CRM, isolation and login passed");
     return;
   }
   const owner=await login("Landlord","My properties");
-  await click(owner,"Add property");
+  await owner.getByText("Start from a property sheet").click();
+  await owner.getByLabel("Property sheet row").fill("Test\tPune\tBaner\t0\t100");
+  await click(owner,"Preview property");
+  await owner.getByText(/Use one row/).waitFor();
+  await owner.getByLabel("Property sheet row").fill("Riverside Tower\tPune\tBaner\t1800\t80000");
+  await click(owner,"Preview property");
+  assert.equal(await owner.inputValue("[name=title]"),"Riverside Tower");
+  assert.equal(await owner.inputValue("[name=rent]"),"80000");
   for(const [name,value] of Object.entries({title:"Riverside Tower",city:"Pune",rent:"80000",area:"1800",locality:"Baner"}))
     await owner.fill("[name="+name+"]",value);
   await check(owner,"editor");

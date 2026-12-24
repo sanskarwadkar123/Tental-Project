@@ -25,7 +25,7 @@ export function Reviews(){
     try{setRows((await call("reviews")).data);}catch{setMessage("Unable to load reviews.");}
   }
   useEffect(()=>{void refresh();},[]);
-  return <details className={css.panel} open={!!rows.length}>
+  return <details className={css.panel} open={!!rows.length || !!message}>
     <summary>Company verification · {rows.length} pending</summary>
     <p>Check the legal name, registration number and applicant’s authority against independent records before approving. The applicant will see your note.</p>
     <button disabled={busy} onClick={()=>void refresh()}>Refresh reviews</button>

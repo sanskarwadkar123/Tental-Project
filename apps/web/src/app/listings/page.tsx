@@ -27,6 +27,8 @@ export default function Listings() {
   const [origin,setOrigin]=useState<Pin|null>(null);
   const [gps,setGps]=useState("");
   const [editCity,setEditCity]=useState("");
+  const [draft,setDraft]=useState<Pick<Listing,"title"|"area"|"rent"|"locality">>();
+  const [intakeError,setIntakeError]=useState("");
   const [editor, setEditor] = useState<Listing | "new" | null>(null);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -104,6 +106,7 @@ export default function Listings() {
   const cities = Array.from(new Set(rows.map(row => row.city))).sort();
   const invalidRange = (filters.maxRent && +filters.minRent > +filters.maxRent) ||
     (filters.maxArea && +filters.minArea > +filters.maxArea);
+  const terms=search.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const visible = rows.filter(row => matches(row, filter) &&
     (!filters.metro || (row.pin && (nearby(row.pin)[0]?.distance??Infinity)<=+filters.metro)) &&
     (!filters.radius || (origin && row.pin && km(origin,row.pin)<=+filters.radius)) &&
@@ -113,8 +116,10 @@ export default function Listings() {
     (!filters.photos || row.photos?.length) &&
     row.rent >= +filters.minRent && (!filters.maxRent || row.rent <= +filters.maxRent) &&
     row.area >= +filters.minArea && (!filters.maxArea || row.area <= +filters.maxArea) &&
-    [row.title, row.city, row.locality, row.description, row.owner?.name, row.owner?.email]
-      .join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+    (!terms.length || (()=>{
+      const text=[row.title,row.city,row.locality,row.description,row.owner?.name,row.owner?.email].join(" ").toLowerCase();
+      return terms.every(term=>text.includes(term));
+    })()));
   if (filters.sort === "Lowest rent") visible.sort((a,b) => a.rent-b.rent);
   if (filters.sort === "Highest rent") visible.sort((a,b) => b.rent-a.rent);
   if (filters.sort === "Largest area") visible.sort((a,b) => b.area-a.area);
@@ -125,6 +130,7 @@ export default function Listings() {
     : admin ? [["Awaiting review", count("Pending")], ["Published", count("Approved")], ["Client enquiries", rows.reduce((n,r) => n + (r.enquiries?.length || 0),0)]]
     : [["Published", count("Approved")], ["Under review", count("Pending")], ["Rejected", count("Rejected")]];
   function openEditor(value: Listing | "new") {
+    setDraft(undefined);setIntakeError("");
     setEditCity(value==="new"?"":value.city);
     setEditor(value);
     setMessage("");
@@ -236,6 +242,27 @@ export default function Listings() {
         setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       }}>Export filtered inventory</button>
     </aside>}
+    {owner&&!editor&&<details className={styles.filters}>
+      <summary>Start from a property sheet</summary>
+      <p><a href="/ricozz-intake.tsv" download>Download spreadsheet template</a>. Copy one authorised row without the header. Paste five cells in order, separated by tabs. Use whole numbers without commas. Keep IDs and contact details out of the listing.</p>
+      <form onSubmit={event=>{
+        event.preventDefault();
+        const cells=String(new FormData(event.currentTarget).get("entry")||"").replace(/[\r\n]+$/,"").split("\t").map(v=>v.trim());
+        const [title,city,locality,area,rent]=cells;
+        if(cells.length!==5||cells.some(v=>/[\r\n]/.test(v)||/^[=+@-]/.test(v))||title.length<2||title.length>100||city.length<2||city.length>80||locality.length>100||
+           !/^[1-9]\d*$/.test(area)||+area>1e8||!/^[1-9]\d*$/.test(rent)||+rent>1e10){
+          setIntakeError("Use one row with a name, city, locality, area and monthly rent. Check the numbers and tab spacing.");return;
+        }
+        if(rows.some(r=>r.status!=="Withdrawn"&&r.title.trim().toLowerCase()===title.toLowerCase()&&r.city.trim().toLowerCase()===city.toLowerCase()&&r.area===+area&&(r.locality||"").trim().toLowerCase()===locality.toLowerCase())){
+          setIntakeError("This office matches an existing listing. Check your inventory before adding it again.");return;
+        }
+        openEditor("new");setEditCity(city);setDraft({title,locality,area:+area,rent:+rent});
+      }}>
+        <label className={styles.wide}>Property sheet row<textarea required name="entry" maxLength={500} placeholder="Office name · City · Locality · Area (sq ft) · Rent (INR)"/></label>
+        <button disabled={busy}>Preview property</button>
+        {intakeError&&<p role="alert">{intakeError}</p>}
+      </form>
+    </details>}
     {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -249,12 +276,13 @@ export default function Listings() {
       }, form);
     }}>
       <h2>{editing ? "Edit property" : "New property"}</h2>
+      {draft&&<p>Preview only. Check the landlord’s permission, unit, current rent and map pin before submitting. Add authorised photos and review evidence separately.</p>}
       {editing && <p>Saving hides this office from clients until Ricozz approves the changes. Existing enquiries stay on file.</p>}
-      <label>Property name<input autoFocus name="title" defaultValue={editing?.title} required minLength={2} maxLength={100}/></label>
+      <label>Property name<input autoFocus name="title" defaultValue={editing?.title??draft?.title} required minLength={2} maxLength={100}/></label>
       <label>City<input name="city" value={editCity} onChange={e=>setEditCity(e.target.value)} required minLength={2} maxLength={80}/></label>
-      <label>Area (sq ft)<input name="area" defaultValue={editing?.area} type="number" min={1} max={100000000} required/></label>
-      <label>Monthly rent (₹)<input name="rent" defaultValue={editing?.rent} type="number" min={1} max={10000000000} required/></label>
-      <label>Locality<input name="locality" defaultValue={editing?.locality} maxLength={100}/></label>
+      <label>Area (sq ft)<input name="area" defaultValue={editing?.area??draft?.area} type="number" min={1} max={100000000} required/></label>
+      <label>Monthly rent (₹)<input name="rent" defaultValue={editing?.rent??draft?.rent} type="number" min={1} max={10000000000} required/></label>
+      <label>Locality<input name="locality" defaultValue={editing?.locality??draft?.locality} maxLength={100}/></label>
       <label>Furnishing<select name="furnishing" defaultValue={editing?.furnishing || ""}><option value="">Unspecified</option>{furnishings.map(item => <option key={item}>{item}</option>)}</select></label>
       <label className={styles.wide}>Description<textarea name="description" maxLength={1500} defaultValue={editing?.description} placeholder="Layout, amenities and transport links. Omit private contact details."/></label>
       <PinEditor city={editCity} initial={editing?.pin}/>
@@ -302,6 +330,9 @@ export default function Listings() {
     <nav id="results" aria-label="Filter properties">{tabs.map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab} · {count(tab)}</button>)}{market&&<button aria-label="Refresh offices" onClick={()=>setReload(n=>n+1)}><RefreshCw size={16}/></button>}</nav>
     {client && !market && <p>Sending an enquiry shares your name and email with Ricozz.</p>}
     <p role="status">{busy ? "Updating listings…" : message}</p>
+    {!busy && rows.length>0 && !visible.length && <button className={styles.secondary} onClick={()=>{
+      setSearch("");setFilters(initial);setFilter("All");setBrowseVersion(n=>n+1);
+    }}>Clear search and filters</button>}
     {!busy && !visible.length && <p>{!rows.length && owner ? "Add your first property to submit it for review." : "No properties match this view."}</p>}
     {market && client ? <Shop browseVersion={browseVersion} key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
       <section>{visible.map(x=>card(x))}</section>}

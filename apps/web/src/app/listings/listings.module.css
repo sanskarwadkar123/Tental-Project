@@ -100,3 +100,10 @@
 
 .commute{margin:12px 0;color:#225543;line-height:1.7;font-size:14px}
 .commute a{text-decoration:underline}
+
+@media(max-width:600px){
+ .page nav button{min-height:44px}
+ .page article,.page form,.page label{min-width:0;overflow-wrap:anywhere}
+ .page article input[type=file]{max-width:100%;padding-inline:4px}
+ .page[data-market=true] nav{scroll-margin-top:18px}
+}

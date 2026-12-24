@@ -58,7 +58,7 @@ router.get("/",async(req,res,next)=>{
     const now=new Date(),hour=3600000;
     const person=role==="Tenant"?"tenant":role==="Landlord"?"owner":role==="Consultant"?"consultant":"";
     const [user,events,slots]=await Promise.all([
-      User.findById(id).select("_id +alertsReadAt"),
+      User.findById(id).select("_id +alertsReadAt").lean(),
       Notice.find({recipient:id,at:{$lte:now}}).sort({at:-1}).limit(50).lean(),
       person?Slot.find({[person]:id,state:"Scheduled",start:{$gt:now,$lte:new Date(+now+24*hour)}}).select("listing start updatedAt").sort({start:1}).lean():[]
     ]);
