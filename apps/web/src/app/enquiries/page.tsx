@@ -11,7 +11,7 @@ import local from "./visits.module.css";
 
 type Slot = { id:string; start:string; state:"Scheduled"|"Completed"|"Cancelled"|"Open"; feedback?:string; rating?:number };
 type Entry = {
-  progress?:{__v:number;note?:string;due?:string;closed?:string;rent?:number;commission?:number};
+  progress?:{_id:string;payments?:{amount:number;at:string;reference:string}[];__v:number;note?:string;due?:string;closed?:string;rent?:number;commission?:number};
   listing:string; title:string; city:string; status:string; tenant?:string;
   client?:{ _id:string; company:string; name:string; email:string; phone:string; assignedConsultant?:string };
   linked?:boolean; contacted?:boolean; consultant?:string; slots:Slot[];
@@ -89,6 +89,8 @@ export default function Enquiries() {
     [row.title,row.city,row.consultant,row.client?.company,row.client?.name,row.client?.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const tabs=landlord ? ["All","Open","Scheduled","Completed","Cancelled"] : ["All",...(staff?["Overdue","Follow-up","Closed"]:[]),"New","Assigned","Contacted","Scheduled","Completed","Unavailable"];
   const closed=board.data.filter(r=>r.progress?.closed);
+  const received=(row:Entry)=>row.progress?.payments?.reduce((sum,p)=>sum+p.amount,0)??0;
+  const balance=(row:Entry)=>(row.progress?.commission??0)-received(row);
   const slots=board.data.flatMap(row=>row.slots);
   return <main className={styles.page}>
     <header><strong>RICOZZ</strong><Link href={dashboardPath(user.role)}>Dashboard</Link>
@@ -105,6 +107,7 @@ export default function Enquiries() {
     </dl>
     {staff && <p><strong>{board.data.filter(r=>stage(r)==="Overdue").length} overdue</strong> · {closed.length} closed deals
       {admin && <> · ₹{closed.reduce((sum,r)=>sum+(r.progress?.commission??0),0).toLocaleString("en-IN")} commission recorded</>}</p>}
+    {admin && <p>Received ₹{closed.reduce((n,r)=>n+received(r),0).toLocaleString("en-IN")} · Outstanding ₹{closed.reduce((n,r)=>n+balance(r),0).toLocaleString("en-IN")}</p>}
     {admin && <details><summary>Consultant performance · current assignments</summary>
       {board.consultants.map(c=>{
         const assigned=board.data.filter(r=>r.client?.assignedConsultant===c._id);
@@ -145,6 +148,29 @@ export default function Enquiries() {
           </select></label>
           <button disabled={busy || !board.consultants.length}>Assign client</button>
         </form>}
+        {admin && row.progress?.closed && <details>
+          <summary>Commission invoice · {balance(row)>0?received(row)>0?"Part paid":"Unpaid":"Paid"}</summary>
+          <p>Ricozz · RC-{row.progress._id} · {formatter.format(new Date(row.progress.closed))} IST</p>
+          <p>Commission ₹{row.progress.commission} · Received ₹{received(row)} · Balance ₹{balance(row)}</p>
+          {row.progress.payments?.map(p=><p key={p.reference}>{formatter.format(new Date(p.at))} · {p.reference} · ₹{p.amount}</p>)}
+          <button onClick={()=>{
+            const file=new Blob([["Ricozz · Commission statement (not a tax invoice)","RC-"+row.progress?._id,row.title,
+              row.client?.company,row.progress?.closed,"Commission INR "+row.progress?.commission,
+              ...row.progress?.payments?.map(p=>p.at+" "+p.reference+" INR "+p.amount)??[],
+              "Balance INR "+balance(row)].join("\n")],{type:"text/plain"});
+            const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download="RC-"+row.progress?._id+".txt";a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+          }}>Download statement</button>
+          {balance(row)>0&&<form key={row.progress.__v} onSubmit={e=>{
+            e.preventDefault();const v=new FormData(e.currentTarget);
+            if(window.confirm("Record ₹"+v.get("amount")+" already received? This entry is final."))
+              void save("payment",{...enquiry,version:row.progress?.__v,amount:Number(v.get("amount")),reference:v.get("reference")},"Payment recorded.");
+          }}>
+            <label>Received (₹)<input required type="number" name="amount" min={1} max={balance(row)}/></label>
+            <label>Receipt reference<input required name="reference" minLength={3} maxLength={64}/></label>
+            <button disabled={busy}>Record payment</button>
+          </form>}
+        </details>}
         {staff && row.progress?.note && <p style={{overflowWrap:"anywhere"}}>Staff note · {row.progress.note}</p>}
         {staff && row.progress?.due && <p>Follow up by {formatter.format(new Date(row.progress.due))} IST</p>}
         {staff && (row.progress?.closed ? <p>Closed · {formatter.format(new Date(row.progress.closed))} · ₹{row.progress.rent?.toLocaleString("en-IN")} / month

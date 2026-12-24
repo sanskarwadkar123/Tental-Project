@@ -1,5 +1,6 @@
 "use client";
 
+import {ProofPanel} from "./proof";
 import { Business } from "./business";
 import { dashboardPath } from "@/lib/dashboard";
 import { Building2, Plus, Search, RefreshCw, MapPin, ArrowUpRight } from "lucide-react";
@@ -86,7 +87,7 @@ export default function Listings() {
   if (!user || !(admin || owner || client)) return <p>Checking access…</p>;
   const editing = editor === "new" ? null : editor;
   const tabs = client ? ["All", "Saved", "Enquired", "Uncontacted"]
-    : ["All", "Pending", "Approved", "Rejected", "Withdrawn", ...(admin ? ["With enquiries"] : [])];
+    : ["All", "Pending", "Approved", "Rejected", "Paused", "Leased", "Withdrawn", ...(admin ? ["With enquiries"] : [])];
   function matches(row: Listing, tab: string) {
     if (tab === "Saved") return !!row.saved;
     if (tab === "Enquired") return !!row.enquired;
@@ -144,6 +145,14 @@ export default function Listings() {
         {nearby(row.pin).slice(0,1).map(s=><div key={s.name}>{s.name} metro · {distance(s.distance)} straight line</div>)}
       </div>}
       <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
+      {(admin||owner)&&row.status!=="Withdrawn"&&<ProofPanel key={row._id+row.__v} id={row._id} admin={admin}/>}
+      {owner && ["Paused","Leased"].includes(row.status)&&<p>Edit and resubmit for review to list this office again.</p>}
+      {owner && row.status==="Approved" && <footer>
+        {["Paused","Leased"].map(status=><button key={status} disabled={busy||!!editor} className={styles.secondary} onClick={()=>{
+          if(window.confirm("Mark "+row.title+" as "+status+"? This hides it from search and cancels scheduled visits."))
+            void save("/"+row._id+"/withdraw","POST","Inventory updated.",{version:row.__v,status});
+        }}>{status==="Paused"?"Pause listing":"Mark leased"}</button>)}
+      </footer>}
       {owner && row.status !== "Withdrawn" && <footer>
         <button disabled={busy || !!editor} onClick={() => openEditor(row)}>Edit property</button>
         <button className={styles.secondary} disabled={busy || !!editor} onClick={() => {
@@ -213,6 +222,20 @@ export default function Listings() {
     </>}
     {!market && <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>}
     {admin && <Business revision={reload} />}
+    {(admin||owner)&&<aside style={{padding:"16px 0",lineHeight:1.7}}>
+      <strong>Filtered inventory</strong> · {visible.length} offices · {visible.reduce((n,r)=>n+r.area,0).toLocaleString("en-IN")} sq ft
+      <p>Listed monthly rent ₹{visible.reduce((n,r)=>n+r.rent,0).toLocaleString("en-IN")} · {visible.filter(r=>r.status==="Leased").length} leased · {visible.filter(r=>r.status==="Paused").length} paused</p>
+      <button className={styles.secondary} disabled={!visible.length||busy} onClick={()=>{
+        const cell=(v:string|number)=>{
+          const value=String(v).replace(/[\r\n\t]+/g," ");
+          return '"'+(/^[\s]*[=+@-]/.test(value)?"'":"")+value.replaceAll('"','""')+'"';
+        };
+        const lines=visible.map(r=>[r._id,r.title,r.city,r.locality||"",r.status,r.area,r.rent].map(cell).join(","));
+        const file=new Blob(["Office ID,Title,City,Locality,Status,Area sq ft,Monthly INR\r\n"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+        const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download="ricozz-inventory.csv";a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      }}>Export filtered inventory</button>
+    </aside>}
     {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;

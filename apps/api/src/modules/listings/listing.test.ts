@@ -48,7 +48,8 @@ test("listing permissions, ownership, review and client privacy", async t => {
   assert.equal(String(reads.mock.calls[0].arguments[0]?.$and?.[0].owner), id);
   const change = { status: "Approved", version: 0 };
   assert.equal((await call("Landlord", "PATCH", id, change)).status, 403);
-  assert.equal((await call("Admin", "PATCH", id, change)).status, 200);
+  assert.equal((await call("Admin", "PATCH", id, change)).status, 409);
+  assert.equal((await call("Admin","PATCH",id,{...change,status:"Rejected"})).status,200);
   assert.equal(updates.mock.calls[0].arguments[0]?.$and?.[0].status, "Pending");
   const result = await (await call("Tenant")).json();
   assert.deepEqual(result.data, [{ title: "Studio", saved: false, enquired: true }]);

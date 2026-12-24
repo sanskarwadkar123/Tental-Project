@@ -17,6 +17,7 @@ const oid=Schema.Types.ObjectId;
 const pipelineSchema=new Schema({
   listing:{type:oid,required:true},tenant:{type:oid,required:true},
   note:String,due:Date,closed:Date,rent:Number,commission:Number,updatedBy:oid,
+  payments:[{amount:Number,reference:String,at:Date,by:oid}],
 },{timestamps:true,optimisticConcurrency:true});
 pipelineSchema.plugin(workspaceScopedPlugin);
 pipelineSchema.index({workspaceId:1,listing:1,tenant:1},{unique:true});
@@ -59,7 +60,7 @@ router.get("/",requireRoles(...staff,"Landlord","Tenant"),route(async(req,res)=>
   const team=new Map(consultants.map(c=>[String(c._id),c]));
   const progress=landlord||tenant ? [] : await Pipeline.find({listing:{$in:listings.map(l=>l._id)},
     ...(consultant?{tenant:{$in:clients.map(c=>c.tenantUser).filter(Boolean)}}:{})})
-    .select("listing tenant note due closed rent __v"+(consultant?"":" commission")).lean();
+    .select("listing tenant note due closed rent __v"+(consultant?"":" commission payments")).lean();
   const byPair=new Map(progress.map(p=>[String(p.listing)+String(p.tenant),p]));
   const data = listings.flatMap(l=>{
     const times=grouped.get(String(l._id))||[];
@@ -91,6 +92,25 @@ router.post("/assign",requireRoles(...admin),route(async(req,res)=>{
   const result=await Client.updateOne({tenantUser:tenant,status:{$ne:"Inactive"}},{$set:{assignedConsultant:consultant}});
   if(!result.matchedCount) return fail(res,"Link an active client record in CRM first.");
   if(result.modifiedCount)await notify([tenant,consultant],"Consultant assigned to your enquiries");
+  res.json({success:true});
+}));
+
+router.post("/payment",requireRoles(...admin),route(async(req,res)=>{
+  const input=z.object({listing:id,tenant:id,version:z.number().int().nonnegative(),
+    amount:z.number().int().positive().max(1000000000),reference:z.string().trim().regex(/^[a-zA-Z0-9_-]{3,64}$/)}).strict().safeParse(req.body);
+  if(!input.success)return fail(res,"Enter whole rupees and a 3–64 character receipt reference.",400);
+  const {listing,tenant,amount,version}=input.data;
+  const reference=input.data.reference.toUpperCase();
+  const record=await Pipeline.findOne({listing,tenant});
+  if(!record?.closed||record.__v!==version)return fail(res);
+  const received=record.payments.reduce((n,p)=>n+(p.amount??0),0);
+  if(record.payments.some(p=>p.reference===reference)||received+amount>(record.commission??0))
+    return fail(res,"Duplicate reference or payment above the outstanding balance.");
+  record.payments.push({amount,reference,by:req.user!.id,at:new Date()});
+  try{await record.save();}catch(e){
+    if(e instanceof Error && e.name==="VersionError")return fail(res);
+    throw e;
+  }
   res.json({success:true});
 }));
 

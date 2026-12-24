@@ -6,7 +6,7 @@ const schema = new Schema({
   city: { type: String, required: true },
   area: { type: Number, required: true },
   rent: { type: Number, required: true },
-  status: { type: String, enum: ["Pending", "Approved", "Rejected", "Withdrawn"], default: "Pending" },
+  status: { type: String, enum: ["Pending", "Approved", "Rejected", "Paused", "Leased", "Withdrawn"], default: "Pending" },
   pin: {type: new Schema({lat:{type:Number,required:true,min:-90,max:90},lng:{type:Number,required:true,min:-180,max:180}}, {_id:false}),default:undefined},
   locality: String, description: String, furnishing: String,
   photos: [{ image: Buffer, thumbnail: Buffer }],

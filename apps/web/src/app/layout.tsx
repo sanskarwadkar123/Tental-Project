@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import Alerts from "./listings/alerts";
@@ -13,6 +14,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         <AuthProvider>{children}<Alerts/></AuthProvider>
+        <footer style={{textAlign:"center",padding:"22px 12px 48px",fontSize:14,background:"#faf8f1",color:"#25392f"}}>
+          Ricozz · <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of use</Link>
+        </footer>
       </body>
     </html>
   );

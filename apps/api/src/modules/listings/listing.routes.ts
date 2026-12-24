@@ -1,3 +1,4 @@
+import proof,{verified} from "./proof";
 import alerts,{notify,visitText} from "./notifications";
 import instant from "./instant";
 import Client from "../clients/client.model";
@@ -23,7 +24,7 @@ const submission = z.object({
 }).strict();
 const version = z.number().int().nonnegative();
 const edit = submission.extend({ version });
-const withdraw = z.object({ version }).strict();
+const withdraw = z.object({ version, status:z.enum(["Paused","Leased","Withdrawn"]).optional() }).strict();
 const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) }).strict();
 const router = Router();
 router.get("/analytics",requireRoles("Admin","Super Admin"),handle(async (_req,res)=>{
@@ -57,6 +58,7 @@ router.param("id", (_req, res, next, id) => {
   else res.status(400).json({ message: "Invalid listing ID." });
 });
 
+router.use("/:id/proof",proof);
 const viewers = requireRoles("Admin", "Super Admin", "Tenant", "Landlord");
 function visibility(req: Request) {
   const { role, id } = req.user!;
@@ -209,7 +211,7 @@ router.post("/:id/withdraw", requireRoles("Landlord"), handle(async (req, res) =
   }
   const result = await Listing.updateOne(
     { _id: req.params.id, owner: req.user!.id, __v: parsed.data.version, status: { $ne: "Withdrawn" } },
-    { $set: { status: "Withdrawn" }, $inc: { __v: 1 } },
+    { $set: { status: parsed.data.status??"Withdrawn" }, $inc: { __v: 1 } },
   );
   if (!result.matchedCount) {
     res.status(409).json({ message: "Listing changed or unavailable. Refresh before withdrawing." });
@@ -218,7 +220,7 @@ router.post("/:id/withdraw", requireRoles("Landlord"), handle(async (req, res) =
   const cancelled=await Slot.find({listing:req.params.id,state:"Scheduled"}).lean();
   await Slot.updateMany({listing:req.params.id,state:{$in:["Open","Scheduled"]}},
     {$set:{state:"Cancelled",reserved:false}});
-  for(const slot of cancelled)await notify([slot.owner,slot.tenant,slot.consultant],visitText("Visit cancelled · office withdrawn",slot.start),true);
+  for(const slot of cancelled)await notify([slot.owner,slot.tenant,slot.consultant],visitText("Visit cancelled · office unavailable",slot.start),true);
   res.json({ success: true });
 }));
 
@@ -227,6 +229,9 @@ router.patch("/:id", requireRoles("Admin", "Super Admin"), handle(async (req, re
   if (!parsed.success) {
     res.status(400).json({ message: "Choose approve or reject." });
     return;
+  }
+  if(parsed.data.status==="Approved" && !await verified(String(req.params.id),parsed.data.version)){
+    res.status(409).json({message:"Approve landlord identity and current ownership proof before publishing."});return;
   }
   const approved=parsed.data.status==="Approved" ? await Listing.findOne({_id:req.params.id,status:"Pending",__v:parsed.data.version})
     .select("approvedRent rent savedBy title").lean() : null;

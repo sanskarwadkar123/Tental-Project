@@ -53,7 +53,7 @@ async function board(p){
 }
 async function run(){
   db=await MongoMemoryReplSet.create({replSet:{count:1}});
-  Object.assign(process.env,{NODE_ENV:"production",CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
+  Object.assign(process.env,{NODE_ENV:"production",KYC_FILE_KEY:randomBytes(32).toString("hex"),CLIENT_ORIGIN:base,DEV_EMAIL_CAPTURE:"false",
     MONGODB_URI:db.getUri("browser_test"),JWT_SECRET:randomBytes(48).toString("hex")});
   const apiRequire=require("module").createRequire(path.resolve(__dirname,"../apps/api/package.json"));
   const pushes=[];
@@ -287,6 +287,21 @@ async function run(){
   await owner.getByAltText("Riverside Tower · photo 2").waitFor();
   await check(owner,"gallery");
   const admin=await login("Admin","Listing reviews",1366);
+  await owner.goto(base+"/landlord/dashboard");
+  await owner.getByText("Identity & ownership review").first().click();
+  await admin.getByText("Identity & ownership review").first().click();
+  for(const kind of ["identity","ownership"]){
+    const title=kind==="identity"?"Landlord identity":"Property ownership";
+    await owner.getByLabel(title+" image").setInputFiles({name:"proof.png",mimeType:"image/png",
+      buffer:await require("sharp")({create:{width:600,height:360,channels:3,background:"blue"}}).png().toBuffer()});
+    await click(owner,"Submit "+kind);
+    await text(owner,title+" · Pending");
+    await admin.reload();
+    await admin.getByText("Identity & ownership review").first().click();
+    await click(admin,"Inspect "+kind);
+    await click(admin,"Verify "+kind);
+    await text(admin,title+" · Approved");
+  }
   await click(admin,"Approve");
   await text(admin,"Listing approved.");
   await check(admin,"admin");

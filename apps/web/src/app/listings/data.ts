@@ -2,7 +2,7 @@ import { apiFetch } from "@/lib/api";
 type Contact = { name: string; email: string };
 export type Listing = {
   _id: string; title: string; city: string; area: number; rent: number;
-  status: "Pending" | "Approved" | "Rejected" | "Withdrawn";
+  status: "Pending" | "Approved" | "Rejected" | "Paused" | "Leased" | "Withdrawn";
   __v: number;
   pin?: {lat:number;lng:number}|null;
   description?: string; locality?: string; furnishing?: string;
