@@ -96,6 +96,9 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const reviewed = (await admin()).data[0];
   assert.equal(reviewed.owner.email, "owner@example.org");
   assert.deepEqual(reviewed.enquiries.map((item: { email: string }) => item.email), ["client@example.org"]);
+  assert.equal((await admin("GET","listings/analytics")).data.leads,1);
+  assert.equal((await external("GET","listings/analytics")).data.leads,0);
+  await client("GET","listings/analytics",undefined,403);
   const board = "listings/visits";
   const consultant = await actor("Consultant","agent");
   const outsider = await actor("Consultant","outsider");

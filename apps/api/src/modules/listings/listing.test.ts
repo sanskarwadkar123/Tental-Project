@@ -32,6 +32,7 @@ test("listing permissions, ownership, review and client privacy", async t => {
   const reads = t.mock.method(collection, "find", () => ({
     toArray: async () => [{ title: "Studio", enquiries: [id, new Types.ObjectId()] }],
   }));
+  assert.equal((await call("Tenant","GET","analytics")).status,403);
   const input = { title: "Studio", city: "Pune", area: 2500, rent: 95000 };
   assert.equal((await call("Tenant", "POST", "", input)).status, 403);
   assert.equal((await call("Landlord", "POST", "", { ...input, status: "Approved" })).status, 400);

@@ -62,7 +62,11 @@ async function backup(){
 }
 async function verify(file){
   const [wrapped,nonce,tag,content]=JSON.parse(fs.readFileSync(file,"utf8")).map(b=>Buffer.from(b,"base64"));
-  const cipher=crypto.createDecipheriv("aes-256-gcm",dpapi(wrapped,"Unprotect"),nonce);
+  const key=file.endsWith(".cloud") ? crypto.privateDecrypt({
+    key:crypto.createPrivateKey({key:dpapi(fs.readFileSync(path.join(folder,"recovery.dpapi")),"Unprotect"),type:"pkcs8",format:"der"}),
+    oaepHash:"sha256"
+  },wrapped) : dpapi(wrapped,"Unprotect");
+  const cipher=crypto.createDecipheriv("aes-256-gcm",key,nonce);
   cipher.setAuthTag(tag);
   const data=JSON.parse(gunzipSync(Buffer.concat([cipher.update(content),cipher.final()])));
   const {MongoMemoryServer}=require("mongodb-memory-server-core");

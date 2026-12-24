@@ -2,7 +2,10 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { env } from "../../config/env";
 
+import { cloudBackup } from "./cloud";
 const router = Router();
+router.get("/backup", cloudBackup);
+router.post("/backup", cloudBackup);
 
 router.get("/", (_req, res) => {
   res.status(200).json({

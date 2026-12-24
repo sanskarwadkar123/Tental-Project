@@ -1,7 +1,8 @@
 import alerts,{notify,visitText} from "./notifications";
 import instant from "./instant";
 import Client from "../clients/client.model";
-import chatRoutes from "./chat.routes";
+import {getCurrentWorkspaceId} from "../workspaces/workspace-context";
+import chatRoutes, {Thread} from "./chat.routes";
 import { Router, type Request, type Response, type RequestHandler } from "express";
 import { Listing } from "./listing.model";
 import sharp from "sharp";
@@ -25,6 +26,23 @@ const edit = submission.extend({ version });
 const withdraw = z.object({ version }).strict();
 const decision = z.object({ version, status: z.enum(["Approved", "Rejected"]) }).strict();
 const router = Router();
+router.get("/analytics",requireRoles("Admin","Super Admin"),handle(async (_req,res)=>{
+  if(!getCurrentWorkspaceId()){ res.sendStatus(403); return; }
+  const since=new Date(Date.now()-30*86400000);
+  const [inventory, visits, deals]=await Promise.all([
+    Listing.aggregate([{$group:{_id:null,
+      saves:{$sum:{$size:{$ifNull:["$savedBy",[]]}}},
+      leads:{$sum:{$size:{$ifNull:["$enquiries",[]]}}},
+      contacted:{$sum:{$size:{$setIntersection:[{$ifNull:["$contacted",[]]},{$ifNull:["$enquiries",[]]}]}}}
+    }}]),
+    Slot.aggregate([{$match:{start:{$gte:since,$lte:new Date()},state:"Completed"}},
+      {$group:{_id:null,total:{$sum:1},rating:{$avg:"$rating"}}}]),
+    Thread.aggregate([{$group:{_id:null,total:{$sum:1},agreements:{$sum:{$cond:[{$gt:["$agreed",0]},1,0]}}}}])
+  ]);
+  const i=inventory[0],v=visits[0],t=deals[0];
+  res.json({data:{saves:i?.saves??0,leads:i?.leads??0,contacted:i?.contacted??0,
+    visits:v?.total??0,rating:v?.rating??null,chats:t?.total??0,agreements:t?.agreements??0}});
+}));
 router.use("/alerts",alerts);
 router.use("/instant",instant);
 router.use("/visits", visits);

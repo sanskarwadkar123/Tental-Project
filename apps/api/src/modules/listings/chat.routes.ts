@@ -16,7 +16,7 @@ const schema = new Schema({
 }, {timestamps:true,optimisticConcurrency:true});
 schema.plugin(workspaceScopedPlugin);
 schema.index({workspaceId:1,listing:1,tenant:1,revision:1},{unique:true});
-const Thread=model("OfficeConversation",schema);
+export const Thread=model("OfficeConversation",schema);
 const router=Router();
 const id=z.string().regex(/^[a-f0-9]{24}$/);
 const input=z.object({

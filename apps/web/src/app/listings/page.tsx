@@ -1,5 +1,6 @@
 "use client";
 
+import { Business } from "./business";
 import { dashboardPath } from "@/lib/dashboard";
 import { Building2, Plus, Search, RefreshCw, MapPin, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
@@ -202,6 +203,7 @@ export default function Listings() {
     </div>
     </>}
     {!market && <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{busy ? "…" : value}</dd></div>)}</dl>}
+    {admin && <Business revision={reload} />}
     {editor && owner && <form key={editing?._id || "new"} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;

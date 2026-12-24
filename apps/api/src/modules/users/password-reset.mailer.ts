@@ -39,6 +39,9 @@ async function deliverTransactionalEmail(
     host: env.smtpHost,
     port: env.smtpPort,
     secure: env.smtpSecure,
+    requireTLS: env.nodeEnv === "production",
+    connectionTimeout: 10000,
+    socketTimeout: 15000,
     ...(env.smtpUser && env.smtpPass
       ? { auth: { user: env.smtpUser, pass: env.smtpPass } }
       : {}),
