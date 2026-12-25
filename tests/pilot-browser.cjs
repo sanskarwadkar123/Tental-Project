@@ -99,12 +99,12 @@ async function run(){
     await click(a,"Add leads");
     const file=a.getByLabel("Lead file");
     await file.setInputFiles(path.resolve(__dirname,"../ops/pune-prospects.csv"));
-    await text(a,"22 new · 0 duplicates");
+    await text(a,"300 new · 0 duplicates");
     await click(a,"Import leads");
-    await text(a,"22 added · 0 duplicates skipped.");
+    await text(a,"300 added · 0 duplicates skipped.");
     await click(a,"Add leads");
     await file.setInputFiles(path.resolve(__dirname,"../ops/pune-prospects.csv"));
-    await text(a,"0 new · 22 duplicates");
+    await text(a,"0 new · 300 duplicates");
     if(process.env.QA_XLSX){
       await file.setInputFiles(process.env.QA_XLSX);
       await text(a,"1 new · 0 duplicates");
@@ -119,6 +119,18 @@ async function run(){
       await a.fill("[name="+k+"]",v);
     await click(a,"Save lead");
     await text(a,"Saved Cybage Software.");
+    await a.getByLabel("Recipient email").fill("sales@example.org");
+    await click(a,"Save draft");
+    await text(a,"Draft recorded.");
+    await click(a,"Referrals");
+    await a.getByLabel("Broker name").fill("Local Partner");
+    await a.getByLabel("Business contact").fill("partner@example.org");
+    await click(a,"Add broker");
+    await text(a,"Broker added.");
+    await click(a,"Brochures");
+    const download=a.waitForEvent("download");
+    await a.getByRole("button",{name:"Download PDF"}).first().click();
+    assert.equal(require("fs").readFileSync(await (await download).path()).subarray(0,4).toString(),"%PDF");
     await click(a,"Matches");
     await text(a,"1 approved matches");
     await check(a,"sales-matches");

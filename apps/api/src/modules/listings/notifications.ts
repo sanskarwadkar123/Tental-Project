@@ -1,3 +1,4 @@
+import {Lead,indiaDay} from "../sales/sales.model";
 import {Router} from "express";
 import {Schema,model} from "mongoose";
 import push from "web-push";
@@ -71,6 +72,15 @@ router.get("/",async(req,res,next)=>{
       data.push({id:String(s._id)+"-"+window,href:"/enquiries",
         text:visitText((office?.title||"Site visit")+" · Within "+window+"h",s.start),
         at:new Date(Math.max(+s.updatedAt,+s.start-window*hour))});
+    }
+    if(["Admin","Super Admin","Consultant"].includes(role)){
+      const due=await Lead.find({due:{$gt:"",$lte:indiaDay(+now)},blocked:{$ne:true},stage:{$nin:["Won","Lost"]},
+        ...(role==="Consultant"?{assigned:id}:{})}).select("company site due updatedAt").sort({due:1}).limit(50).lean();
+      for(const lead of due){
+        const at=new Date(Math.max(+lead.updatedAt,Date.parse(lead.due+"T00:00:00+05:30")));
+        data.push({id:"lead-"+lead._id+"-"+lead.due,text:"Follow up · "+lead.company+" "+(lead.site||"")+" · "+lead.due,
+          href:"/sales?lead="+lead._id,at});
+      }
     }
     data.sort((a,b)=>+b.at-+a.at);
     res.set("Cache-Control","private, no-store").json({data,now,readAt:user?.alertsReadAt??null,publicKey:privateKey?publicKey:undefined});

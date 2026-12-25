@@ -10,11 +10,11 @@ const kinds=["Corporate","Owner","Leasing"];
 const columns=["kind","company","city","locality","site","contact","source","evidence"];
 type Row=Record<string,string>;
 type Need={city:string;locality:string;minArea:number;maxArea:number;maxRent:number};
-type Lead={_id:string;__v:number;kind:string;company:string;city:string;locality:string;site:string;contact:string;source:string;evidence:string;
+type Lead={blocked?:boolean;outreach?:{action:string;at:string;target:string;body:string;channel:string}[];_id:string;__v:number;kind:string;company:string;city:string;locality:string;site:string;contact:string;source:string;evidence:string;
   stage:string;assigned?:string;notes?:string;due?:string;need?:Need;history:{at:string;stage:string;note:string}[]};
-type Office={_id:string;title:string;city:string;locality?:string;area:number;rent:number};
+type Office={description?:string;furnishing?:string;photos?:{_id:string}[];_id:string;title:string;city:string;locality?:string;area:number;rent:number};
 type Deal={closed:string;commission:number;payments:{at:string;amount:number}[]};
-type Board={leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
+type Board={brokers?:{_id:string;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
   requirements:{_id:string;title:string;preferredLocation:string;minimumArea:number;maximumArea:number;maximumBudget:number;minimumBudget:number}[]};
 const money=(v:number)=>"₹"+v.toLocaleString("en-IN");
 const date=(s:string)=>new Date(s).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"});
@@ -88,6 +88,116 @@ function Revenue({deals}:{deals:Deal[]}){
     <Link href="/enquiries">Record deals and receipts →</Link></article></>
 }
 
+type Save=(path:string,body:object,message:string)=>void;
+function Outreach({lead:l,save,busy}:{lead:Lead;save:Save;busy:boolean}){
+  const last=l.outreach?.at(-1);
+  const [channel,select]=useState(last?.channel||"Email"),[address,setAddress]=useState(last?.target||"");
+  const [body,write]=useState(last?.action==="Draft"?last.body:l.kind==="Corporate"?
+    "Hello "+l.company+" team, I’m with Ricozz. Are you planning a new office or relocation in "+l.city+"? We can shortlist spaces by area and budget. Please let us know if you prefer no further contact.":
+    "Hello, I’m with Ricozz. Who manages office leasing for "+(l.site||l.company)+" in "+l.city+"? Could you confirm current availability and asking rent? Please let us know if you prefer no further contact.");
+  const [permission,allow]=useState(false),[days,schedule]=useState(3);
+  const email=channel==="Email",target=email?address.trim():address.replace(/[+ ()-]/g,"");
+  const valid=!!body.trim()&&(email?/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(target):/^[1-9]\d{7,14}$/.test(target));
+  function record(action:string){
+    if(action==="Stop"&&!confirm("Permanently block outreach and cancel follow-ups for this lead?"))return;
+    if(action==="Sent"&&!confirm("Already sent this message? This records it and schedules a reminder."))return;
+    save("/"+l._id+"/outreach",{action,version:l.__v,channel,target,body:action==="Stop"?"":body,permission,days:action==="Sent"?days:3},action+" recorded.");
+  }
+  return <article><h2>Outreach</h2>
+    {l.blocked?<strong>Do not contact · follow-ups stopped</strong>:<>
+    <p>Open a draft in your messaging app. Send it there, then log it here to schedule an in-app reminder. Logging a reply cancels the reminder.</p>
+    <div className={css.grid}>
+      <label>Channel<select value={channel} onChange={e=>{select(e.target.value);setAddress("");allow(false)}}><option>Email</option><option>WhatsApp</option></select></label>
+      <label>{email?"Recipient email":"Mobile with country code"}<input maxLength={254} value={address} onChange={e=>{setAddress(e.target.value);allow(false)}}/></label>
+      <label>Follow up in days<input type="number" min={1} max={60} value={days||""} onChange={e=>schedule(Number(e.target.value))}/></label>
+    </div>
+    <label>Message or reply<textarea rows={5} value={body} maxLength={1500} onChange={e=>write(e.target.value)}/></label>
+    <label><input type="checkbox" checked={permission} onChange={e=>allow(e.target.checked)}/> Recipient has agreed to this channel</label>
+    <header>
+      {valid&&permission&&!["Won","Lost"].includes(l.stage)&&<a target="_blank" rel="noreferrer" href={(email?"mailto:"+target+"?subject=Ricozz%20office%20leasing&body=":"https://wa.me/"+target+"?text=")+encodeURIComponent(body)}>Open {channel} ↗</a>}
+      <button disabled={busy||!valid} onClick={()=>record("Draft")}>Save draft</button>
+      <button disabled={busy||!valid||!permission||["Won","Lost"].includes(l.stage)||days<1||days>60||!Number.isInteger(days)} onClick={()=>record("Sent")}>Log sent</button>
+      <button disabled={busy||!valid} onClick={()=>record("Replied")}>Log reply</button>
+      <button disabled={busy} onClick={()=>record("Stop")}>Do not contact</button>
+    </header></>}
+    {l.outreach?.slice().reverse().map((o,i)=><p key={i}><b>{o.action}</b> · {date(o.at)} · {o.channel} · {o.target}<br/>{o.body}</p>)}
+  </article>
+}
+
+function Partners({data,save,busy}:{data:Board;save:Save;busy:boolean}){
+  const {brokers=[],referrals=[],leads}=data;
+  const available=leads.filter(l=>!referrals.some(r=>r.lead===l._id));
+  return <><h2>Broker referrals</h2>
+    <article><form onSubmit={e=>{e.preventDefault();save("/brokers",Object.fromEntries(new FormData(e.currentTarget)),"Broker added.")}} key={brokers.length}>
+      <label>Broker name<input required name="name" minLength={2} maxLength={120}/></label>
+      <label>Business contact<input required name="contact" minLength={5} maxLength={160}/></label>
+      <button disabled={busy}>Add broker</button>
+    </form></article>
+    {!!brokers.length&&!!available.length&&<article><form key={referrals.length} onSubmit={e=>{
+      e.preventDefault();const f=new FormData(e.currentTarget);
+      if(confirm("Confirm this broker and fee? Only one referral per lead is allowed."))save("/referrals",{broker:f.get("broker"),lead:f.get("lead"),fee:Number(f.get("fee"))},"Referral linked.")
+    }}>
+      <label>Broker<select required name="broker"><option value="">Choose broker</option>{brokers.map(b=><option key={b._id} value={b._id}>{b.name} · {b.contact}</option>)}</select></label>
+      <label>Prospect<select required name="lead"><option value="">Choose lead</option>{available.map(l=><option key={l._id} value={l._id}>{l.company} · {l.site||l.city}</option>)}</select></label>
+      <label>Agreed fee (₹)<input name="fee" required type="number" min={0} max={1e9}/></label>
+      <button disabled={busy}>Link referral</button>
+    </form></article>}
+    <p>Record payments made outside Ricozz after a win. No funds are transferred here.</p>
+    {referrals.map(r=>{
+      const l=leads.find(x=>x._id===r.lead);
+      return <article key={r._id}><b>{brokers.find(b=>b._id===r.broker)?.name} → {l?.company} {l?.site}</b> · {money(r.fee)} · {l?.stage}
+        {r.paidAt?<p>Paid {date(r.paidAt)} · {r.reference}</p>:l?.stage==="Won"&&<form onSubmit={e=>{
+          e.preventDefault();if(confirm("Confirm payment already made?"))save("/settle",{id:r._id,reference:new FormData(e.currentTarget).get("reference")},"Payment recorded.")
+        }}><label>Payment reference<input required name="reference" minLength={3} maxLength={64}/></label><button disabled={busy}>Record payment</button></form>}
+      </article>
+    })}
+  </>
+}
+
+async function brochure(o:Office){
+  const {jsPDF}=await import("jspdf");
+  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=1697;
+  const c=canvas.getContext("2d")!;
+  const green="#143f34",cream="#faf7ef",gold="#f5d88c";
+  c.fillStyle=cream;c.fillRect(0,0,1200,1697);
+  c.fillStyle=green;c.fillRect(0,0,1200,400);
+  function line(s:string,y:number,size:number,color=green){
+    c.fillStyle=color;c.font="600 "+size+"px Arial";c.fillText(s,75,y,1050);
+  }
+  line("RICOZZ    /    OFFICE LEASING",96,32,gold);
+  line(o.title,228,64,cream);
+  line([o.locality,o.city].filter(Boolean).join(", "),314,40,cream);
+  let y=540;
+  const photo=o.photos?.[0]?._id;
+  if(photo){
+    const res=await apiFetch(process.env.NEXT_PUBLIC_API_URL+"/listings/"+o._id+"/photos/"+photo);
+    if(res.ok){
+      const img=await createImageBitmap(await res.blob());
+      const scale=Math.max(1050/img.width,500/img.height);
+      c.save();c.beginPath();c.rect(75,460,1050,500);c.clip();
+      c.drawImage(img,600-img.width*scale/2,710-img.height*scale/2,img.width*scale,img.height*scale);
+      c.restore();img.close();y=1060;
+    }
+  }
+  line(money(o.rent)+" / month    ·    "+o.area.toLocaleString("en-IN")+" sq ft",y,49);
+  line(o.furnishing||"Office space",y+68,34);
+  c.font="30px Arial";
+  let row="";
+  for(const word of (o.description||"").split(/\s+/)){
+    if(row&&c.measureText(row+" "+word).width>1050){
+      c.fillText(row,75,y+153,1050);y+=44;row="";
+      if(y>1330){row="…";break}
+    }
+    row+=(row?" ":"")+word;
+  }
+  c.fillText(row,75,y+153,1050);
+  c.fillStyle=green;c.fillRect(0,1520,1200,177);
+  line("Ask your Ricozz consultant for a viewing",1590,36,gold);
+  line(date(new Date().toISOString())+"   ·   Confirm availability and final terms before booking.",1650,25,cream);
+  const pdf=new jsPDF();pdf.addImage(canvas.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);
+  pdf.save("Ricozz-"+o._id+".pdf");
+}
+
 export default function Sales(){
   const {user,ready}=useAuth();
   const admin=user?.role==="Admin"||user?.role==="Super Admin";
@@ -97,6 +207,10 @@ export default function Sales(){
   const [tab,view]=useState("Pipeline"),[search,query]=useState(""),[stage,filter]=useState("All"),[kind,group]=useState("All");
   const [preview,show]=useState<{rows:Row[];count:number;skipped:number}>();
   const [overdue,toggle]=useState(false);
+  const [expanded,expand]=useState("");
+  useEffect(()=>{const id=new URLSearchParams(location.search).get("lead");if(id)expand(id)},[]);
+  useEffect(()=>{if(expanded&&data)document.getElementById("lead-"+expanded)?.scrollIntoView({block:"nearest"})},[expanded,data]);
+  const save:Save=(path,body,msg)=>void run(async()=>{await api(path,"POST",body);await refresh();say(msg)});
   const today=day(new Date());
   useEffect(()=>{
     let active=true;
@@ -139,8 +253,14 @@ export default function Sales(){
     <header><strong>RICOZZ / SALES</strong><Link href="/crm">CRM</Link><Link href="/enquiries">Enquiries</Link>
       {admin&&<Link href="/pilot">Pilot</Link>}<button disabled={busy} onClick={()=>void run(refresh)}>Refresh</button></header>
     <h1>Sales pipeline</h1>
-    <nav>{["Pipeline","Matches",...(admin?["Revenue","Add leads"]:[])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{view(t);say("")}}>{t}</button>)}</nav>
+    <nav>{["Pipeline","Matches","Brochures",...(admin?["Referrals","Revenue","Add leads"]:[])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{view(t);say("")}}>{t}</button>)}</nav>
     {message&&<p role="status" className={css.status}>{message}</p>}
+    {tab==="Referrals"&&admin&&<Partners data={data} save={save} busy={busy}/>}
+    {tab==="Brochures"&&<><h2>Office brochures</h2>
+      <p>Only approved listings are available. Review each PDF before sharing.</p>
+      {!data.inventory.length&&<p>No approved offices yet.</p>}
+      {data.inventory.map(o=><article key={o._id}><header><b>{o.title} · {o.city}</b> {money(o.rent)}/mo
+        <button disabled={busy} onClick={()=>void run(()=>brochure(o))}>Download PDF</button></header></article>)}</>}
     {tab==="Revenue"&&data.revenue&&<Revenue deals={data.revenue}/>}
     {tab==="Matches"&&<>
       <h2>Requirement matches</h2><p>Approved offices within the recorded area and rent limits, lowest rent first. Locations use exact city or locality names. Confirm availability before sharing.</p>
@@ -176,10 +296,10 @@ export default function Sales(){
       </header>
       <nav>{["All",...stages].map(s=><button key={s} aria-pressed={stage===s} onClick={()=>filter(s)}>{s} · {s==="All"?leads.length:leads.filter(l=>l.stage===s).length}</button>)}</nav>
       {!shown.length&&<p>No matching leads.</p>}
-      {shown.map(l=><details key={l._id}>
-        <summary><b>{l.company}</b> · {l.kind} · {[l.site,l.locality,l.city].filter(Boolean).join(", ")} <strong>{l.stage}</strong> {l.due&&<span className={due(l)?css.late:""}> · {l.due}</span>}</summary>
+      {shown.map(l=><details key={l._id} id={"lead-"+l._id} open={expanded===l._id}>
+        <summary onClick={e=>{e.preventDefault();expand(expanded===l._id?"":l._id)}}><b>{l.company}</b> · {l.kind} · {[l.site,l.locality,l.city].filter(Boolean).join(", ")} <strong>{l.stage}</strong> {l.due&&<span className={due(l)?css.late:""}> · {l.due}</span>}{l.blocked&&" · Do not contact"}</summary>{expanded===l._id&&<>
         <p>{l.evidence} {l.source&&<a href={l.source} target="_blank" rel="noreferrer">Source ↗</a>}</p>
-        <p>Contact · {l.contact?.startsWith("https://")?<a href={l.contact} rel="noreferrer" target="_blank">Official contact ↗</a>:l.contact||"To research"}</p>
+        <p>Contact · {l.contact?.startsWith("https://")?<a href={l.contact} rel="noreferrer" target="_blank">Research link ↗</a>:l.contact||"To research"}</p>
         <form key={l.__v} onSubmit={e=>update(e,l)}>
           <label>Stage<select name="stage" defaultValue={l.stage}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
           {admin&&<label>Consultant<select name="assigned" defaultValue={l.assigned||""}><option value="">Unassigned</option>{data.team.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>}
@@ -198,8 +318,9 @@ export default function Sales(){
           <button disabled={busy}>Save lead</button>
         </form>
         {l.need?.city&&<Matches offices={data.inventory} need={l.need}/>}
+        <Outreach key={"out-"+l.__v} lead={l} save={save} busy={busy}/>
         {l.history.slice().reverse().map((h,i)=><p key={i}>{date(h.at)} · {h.stage} · {h.note}</p>)}
-      </details>)}
+      </>}</details>)}
     </>}
   </main>
 }

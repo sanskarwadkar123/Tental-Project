@@ -1,7 +1,7 @@
 import {Router,type RequestHandler} from "express";
-import mongoose,{Schema,model} from "mongoose";
+import mongoose from "mongoose";
 import {z} from "zod";
-import {workspaceScopedPlugin} from "../workspaces/workspace-context";
+import {Lead,stages,kinds,Broker,Referral,indiaDay} from "./sales.model";
 import {requireRoles} from "../users/auth.middleware";
 import User from "../users/user.model";
 import {Listing} from "../listings/listing.model";
@@ -9,20 +9,6 @@ import {Pipeline} from "../listings/visits.routes";
 import Requirement from "../requirements/requirement.model";
 import Engagement from "../engagements/engagement.model";
 
-const stages=["Research","Contacted","Qualified","Viewing","Negotiating","Won","Lost"] as const;
-const kinds=["Owner","Leasing","Corporate"] as const;
-const oid=Schema.Types.ObjectId;
-const schema=new Schema({
-  company:String,kind:{type:String,enum:kinds},city:String,locality:String,site:String,
-  contact:String,source:String,evidence:String,key:{type:String,required:true},
-  stage:{type:String,enum:stages,default:"Research"},assigned:oid,due:String,notes:String,
-  need:{city:String,locality:String,minArea:Number,maxArea:Number,maxRent:Number},
-  history:[{at:Date,by:oid,stage:String,note:String}]
-},{timestamps:true,optimisticConcurrency:true});
-schema.plugin(workspaceScopedPlugin);
-schema.index({workspaceId:1,key:1},{unique:true});
-schema.index({workspaceId:1,assigned:1,stage:1});
-const Lead=model("SalesLead",schema);
 const router=Router();
 const admin=requireRoles("Super Admin","Admin");
 router.use(requireRoles("Super Admin","Admin","Consultant"));
@@ -52,9 +38,11 @@ router.get("/",safe(async(req,res)=>{
   const engagement=staff?{$in:await Engagement.distinct("_id",{assignedConsultant:me.id})}:undefined;
   const requirements=await Requirement.find({status:"Active",propertyType:"Office",...(staff?{engagement}:{})})
     .select("title preferredLocation minimumArea maximumArea minimumBudget maximumBudget").lean();
-  const inventory=await Listing.find({status:"Approved"}).select("title locality city area rent").lean();
+  const inventory=await Listing.find({status:"Approved"}).select("title locality city area rent furnishing description photos._id").lean();
   const revenue=staff?undefined:await Pipeline.find({closed:{$exists:true}}).select("closed rent commission payments.amount payments.at").lean();
-  res.json({leads,team,requirements,inventory,revenue});
+  const brokers=staff?undefined:await Broker.find().sort({name:1}).lean();
+  const referrals=staff?undefined:await Referral.find().sort({createdAt:-1}).lean();
+  res.json({leads,team,requirements,inventory,revenue,brokers,referrals});
 }));
 
 router.post("/import",admin,safe(async(req,res)=>{
@@ -89,8 +77,55 @@ router.patch("/:id",safe(async(req,res)=>{
   if(v.need&&lead.kind!=="Corporate"){res.status(400).json({message:"Invalid consultant or requirement."});return}
   if(v.assigned!==undefined)lead.set("assigned",v.assigned||undefined);
   if(v.need!==undefined)lead.set("need",v.need||undefined);
-  lead.stage=v.stage;lead.due=v.due;lead.notes=v.notes;
+  lead.stage=v.stage;lead.due=lead.blocked||["Won","Lost"].includes(v.stage)?"":v.due;lead.notes=v.notes;
   lead.history.push({at:new Date(),by:me.id,stage:v.stage,note:v.notes});
+  await lead.save();
+  res.json({success:true});
+}));
+router.post("/brokers",admin,safe(async(req,res)=>{
+  const input=z.object({name:line(120).min(2),contact:line(160).min(5)}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Enter the broker name and business contact."});return;}
+  const broker=await Broker.create({...input.data,key:normal(input.data.contact)});
+  res.json({id:broker.id});
+}));
+router.post("/referrals",admin,safe(async(req,res)=>{
+  const input=z.object({broker:id,lead:id,fee:z.number().int().min(0).max(1e9)}).strict().safeParse(req.body);
+  if(!input.success||!await Broker.exists({_id:input.data.broker})||!await Lead.exists({_id:input.data.lead})){
+    res.status(400).json({message:"Select a workspace broker, lead and agreed fee."});return;
+  }
+  const referral=await Referral.create({...input.data,by:req.user!.id});
+  res.json({id:referral.id});
+}));
+router.post("/settle",admin,safe(async(req,res)=>{
+  const input=z.object({id,reference:z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,64}$/)}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Use a unique payment reference of 3–64 letters, digits, hyphens or underscores."});return}
+  const row=await Referral.findById(input.data.id);
+  if(!row||!await Lead.exists({_id:row.lead,stage:"Won"})){
+    res.status(409).json({message:"Only a won lead can be settled."});return;
+  }
+  const result=await Referral.updateOne({_id:row._id,paidAt:null},{$set:{reference:input.data.reference,paidAt:new Date(),by:req.user!.id}});
+  if(!result.modifiedCount){res.status(409).json({message:"Already settled."});return}
+  res.json({success:true});
+}));
+router.post("/:id/outreach",safe(async(req,res)=>{
+  const parsed=z.object({version:z.number().int().nonnegative(),action:z.enum(["Draft","Sent","Replied","Stop"]),
+    channel:z.enum(["WhatsApp","Email"]),target:line(254),body:z.string().trim().max(1500),
+    days:z.number().int().min(1).max(60),permission:z.boolean()}).strict().safeParse(req.body);
+  if(!id.safeParse(req.params.id).success||!parsed.success){res.status(400).json({message:"Check the outreach details."});return}
+  const v=parsed.data,me=req.user!;
+  const lead=await Lead.findOne({_id:req.params.id,...(me.role==="Consultant"?{assigned:me.id}:{})});
+  if(!lead||lead.__v!==v.version||lead.blocked){res.status(409).json({message:"Lead unavailable, changed or opted out."});return}
+  if(v.action!=="Stop"&&(!v.body||!(v.channel==="Email"?z.string().email().safeParse(v.target).success:/^[1-9]\d{7,14}$/.test(v.target)))){
+    res.status(400).json({message:"Provide a valid recipient and message."});return
+  }
+  if(v.action==="Sent"){
+    if(!v.permission||["Lost","Won"].includes(lead.stage)){res.status(409).json({message:"Confirm consent and use an open lead."});return}
+    if(lead.stage==="Research")lead.stage="Contacted";
+    lead.due=indiaDay(Date.now()+v.days*86400000);
+  }
+  if(v.action==="Replied"||v.action==="Stop")lead.due="";
+  if(v.action==="Stop")lead.blocked=true;
+  lead.outreach.push({...v,at:new Date(),by:me.id});
   await lead.save();
   res.json({success:true});
 }));
