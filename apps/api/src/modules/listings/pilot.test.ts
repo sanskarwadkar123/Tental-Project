@@ -254,7 +254,11 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   for (const account of [second, external, client]) await account("GET",photo,undefined,404);
   const full = await admin("GET",photo);
   assert.equal((await sharp(full).metadata()).width,900);
-  await verifyProof(item,"ownership");
+  await owner("POST",item+"/proof/ownership",{inPerson:true});
+  const inPerson=(await admin("GET",item+"/proof")).data.ownership;
+  const approve={id:inPerson._id,state:"Approved",reason:"",version:inPerson.__v};
+  await admin("PATCH",item+"/proof/ownership",approve,409);
+  await admin("PATCH",item+"/proof/ownership",{...approve,reviewRef:"RV-1234"});
   await admin("PATCH",item,{version:1,status:"Approved"});
   const small = await client("GET",photo+"?size=small");
   assert.equal((await sharp(small).metadata()).width,480);
@@ -273,4 +277,45 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await owner("GET",item)).data.status,"Leased");
   await owner("PUT",item,{...listingInput,version:7});
   assert.equal((await owner("GET",item)).data.status,"Pending");
+
+  process.env.CUSTOMER_WORKSPACE_ID="000000000000000000000001";
+  const contact={name:"Pilot User",email:"pilot-user@example.org",phone:"9876543210",company:"Example",city:"Pune",consent:true};
+  const application={...contact,role:"Tenant"};
+  await guest("POST","pilot/apply",{...application,consent:false},400);
+  await guest("POST","pilot/apply",application,202);
+  await guest("POST","pilot/apply",application,202);
+  await guest("POST","pilot/apply",{...contact,email:"pilot-owner@example.org",role:"Landlord",authority:true,
+    office:{title:"Pilot Arcade",locality:"Baner",area:900,rent:32000}},202);
+  await client("GET","pilot/manage",undefined,403);
+  await owner("POST","pilot/feedback",{},403);
+  assert.equal((await external("GET","pilot/manage")).applications.length,0);
+  const queue=(await admin("GET","pilot/manage")).applications;
+  assert.equal(queue.length,2);
+  for(const row of queue){
+    const action={id:row._id,version:0,action:"Invite",checked:true};
+    await external("POST","pilot/decision",action,409);
+    await admin("POST","pilot/decision",{...action,checked:false},400);
+    const invitation=await admin("POST","pilot/decision",action);
+    await admin("POST","pilot/decision",action,409);
+    await guest("POST","auth/accept-invitation",{token:invitation.token,name:contact.name,password},201);
+    const signed=await guest("POST","auth/login",{email:row.email,password});
+    const participant=session(signed.accessToken);
+    if(row.role==="Tenant"){
+      await participant("GET","clients",undefined,403);
+      const note={topic:"Search",rating:4,comment:"I found a suitable office",contact:false};
+      await participant("POST","pilot/feedback",note);
+      await participant("POST","pilot/feedback",{...note,rating:5});
+      assert.equal((await client("GET","pilot/feedback")).data.length,0);
+      const feedback=(await admin("GET","pilot/manage")).feedback;
+      assert.equal(feedback.length,1);
+      assert.equal(feedback[0].pilot,true);
+      assert.equal(feedback[0].contactEmail,undefined);
+      await admin("POST","pilot/triage",{id:feedback[0]._id,version:feedback[0].__v,state:"Resolved"});
+      assert.equal((await participant("GET","pilot/feedback")).data[0].state,"Resolved");
+    }else{
+      await participant("GET","listings",undefined,403);
+      assert.equal((await participant("GET","pilot/office")).data.title,"Pilot Arcade");
+    }
+  }
+  assert.ok((await admin("GET","pilot/manage")).applications.every((a:{state:string})=>a.state==="Joined"));
 });

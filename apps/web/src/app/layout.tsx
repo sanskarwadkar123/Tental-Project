@@ -15,7 +15,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <AuthProvider>{children}<Alerts/></AuthProvider>
         <footer style={{textAlign:"center",padding:"22px 12px 48px",fontSize:14,background:"#faf8f1",color:"#25392f"}}>
-          Ricozz · <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of use</Link>
+          Ricozz · <Link href="/pilot">Pilot &amp; feedback</Link> · <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of use</Link>
         </footer>
       </body>
     </html>

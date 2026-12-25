@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt, { type SignOptions } from "jsonwebtoken";
 
 import { env } from "../../config/env";
+import {Application} from "../listings/pilot.model";
 import Client from "../clients/client.model";
 import User, { type UserRole } from "./user.model";
 import Invitation from "./invitation.model";
@@ -185,7 +186,9 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
       const passwordHash = await bcrypt.hash(input.password, 12);
 
       // Create a Tenant account using the invitation's email.
+      const pilot=await Application.findOne({invite:invitation._id,email:invitation.email,role,state:"Invited"});
       const user = await User.create({
+        ...(pilot?{marketplace:true,pilotApplication:pilot._id}:{}),
         name: input.name,
         email: invitation.email,
         passwordHash,

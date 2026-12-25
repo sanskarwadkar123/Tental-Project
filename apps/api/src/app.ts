@@ -1,3 +1,5 @@
+import pilotRoutes,{apply as applyForPilot} from "./modules/listings/pilot.routes";
+import {limitAuthRequests} from "./modules/users/auth.controller";
 import listingRoutes from "./modules/listings/listing.routes";
 import express from "express";
 import cors from "cors";
@@ -93,7 +95,9 @@ if (env.devEmailCapture) {
 // All business routes below require a valid JWT.
 // ============================================
 
+app.post("/api/v1/pilot/apply",limitAuthRequests(5,15*60*1000),applyForPilot);
 app.use("/api/v1", requireAuth);
+app.use("/api/v1/pilot",pilotRoutes);
 app.use("/api/v1/listings", (req,res,next)=>{
   if(req.user?.role==="Landlord" && req.user.marketplace && req.user.reviewState!=="Approved"){
     res.status(403).json({message:"Your company must be approved before you can manage listings."});

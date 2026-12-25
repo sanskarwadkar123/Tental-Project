@@ -11,7 +11,7 @@ import {env} from "../../config/env";
 
 const schema=new Schema({
   subject:{type:String,required:true},state:{type:String,enum:["Pending","Approved","Rejected"],required:true},
-  file:{type:Buffer,select:false},reason:String,reviewer:Schema.Types.ObjectId,expires:Date
+  inPerson:Boolean,reviewRef:String,file:{type:Buffer,select:false},reason:String,reviewer:Schema.Types.ObjectId,expires:Date
 },{timestamps:true,optimisticConcurrency:true});
 schema.plugin(workspaceScopedPlugin);
 schema.index({workspaceId:1,subject:1},{unique:true});
@@ -50,7 +50,7 @@ router.use(requireRoles("Landlord","Admin","Super Admin"),safe(async(req,res,nex
 router.get("/",safe(async(_req,res)=>{
   const data:Record<string,unknown>={};
   for(const [kind,subject] of Object.entries(res.locals.keys)){
-    const row=await Proof.findOne({subject:String(subject)}).select("state reason __v expires").lean();
+    const row=await Proof.findOne({subject:String(subject)}).select("state reason __v expires inPerson").lean();
     data[kind]=row??{state:"Missing"};
   }
   res.json({data});
@@ -65,6 +65,13 @@ router.post("/:kind",requireRoles("Landlord"),upload,safe(async(req,res)=>{
   if(existing && existing.state!=="Rejected" && (!existing.expires||existing.expires>new Date())){
     res.status(409).json({message:"Already submitted. Refresh the review."});return;
   }
+  if(req.is("application/json")&&req.body?.inPerson===true){
+    const row=existing??new Proof({subject});
+    row.set({state:"Pending",inPerson:true,file:undefined,reason:undefined,reviewer:undefined,
+      reviewRef:undefined,expires:new Date(Date.now()+7*86400000)});
+    await row.save();
+    res.json({success:true});return;
+  }
   let image:Buffer;
   try{
     if(!req.file)throw Error();
@@ -77,7 +84,7 @@ router.post("/:kind",requireRoles("Landlord"),upload,safe(async(req,res)=>{
   cipher.setAAD(Buffer.from(req.user!.workspaceId+":"+subject));
   const body=Buffer.concat([cipher.update(image),cipher.final()]);
   const row=existing??new Proof({subject});
-  row.set({state:"Pending",reason:undefined,reviewer:undefined,expires:new Date(Date.now()+7*86400000),
+  row.set({state:"Pending",inPerson:false,reviewRef:undefined,reason:undefined,reviewer:undefined,expires:new Date(Date.now()+7*86400000),
     file:Buffer.concat([iv,cipher.getAuthTag(),body])});
   await row.save();
   res.json({success:true});
@@ -92,13 +99,14 @@ router.get("/:kind",requireRoles("Admin","Super Admin"),safe(async(req,res)=>{
 }));
 router.patch("/:kind",requireRoles("Admin","Super Admin"),safe(async(req,res)=>{
   const parsed=z.object({id:z.string().regex(/^[a-f0-9]{24}$/),version:z.number().int().nonnegative(),
-    state:z.enum(["Approved","Rejected"]),reason:z.string().trim().max(180)}).strict().safeParse(req.body);
+    reviewRef:z.string().trim().regex(/^RV-[A-Za-z0-9-]{4,30}$/).optional(),state:z.enum(["Approved","Rejected"]),reason:z.string().trim().max(180)}).strict().safeParse(req.body);
   if(!parsed.success || (parsed.data.state==="Rejected"&&!parsed.data.reason)){
     res.status(400).json({message:"Provide a reason for rejection."});return;
   }
-  const {id,state,version,reason}=parsed.data;
-  const result=await Proof.updateOne({_id:id,subject:res.locals.subject,state:"Pending",__v:version,expires:{$gt:new Date()}},
-    {$set:{state,reason:state==="Rejected"?reason:"",reviewer:req.user!.id},$unset:{file:1,expires:1},$inc:{__v:1}});
+  const {id,state,version,reason,reviewRef}=parsed.data;
+  const mode=state==="Approved" ? {inPerson:reviewRef?true:{$ne:true}} : {};
+  const result=await Proof.updateOne({...mode,_id:id,subject:res.locals.subject,state:"Pending",__v:version,expires:{$gt:new Date()}},
+    {$set:{state,reviewRef,reason:state==="Rejected"?reason:"",reviewer:req.user!.id},$unset:{file:1,expires:1},$inc:{__v:1}});
   if(!result.modifiedCount){res.status(409).json({message:"Review changed or expired."});return;}
   res.json({success:true});
 }));

@@ -34,7 +34,7 @@ export default function AcceptInvitationPage() {
     if (invitationCheckStarted.current) return;
     invitationCheckStarted.current = true;
 
-    const invitationToken = new URLSearchParams(window.location.search).get("token") || "";
+    const invitationToken = new URLSearchParams(window.location.hash.slice(1)).get("token") || new URLSearchParams(window.location.search).get("token") || "";
     setToken(invitationToken);
     window.history.replaceState(window.history.state, "", window.location.pathname);
 

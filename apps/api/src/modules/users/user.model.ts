@@ -15,6 +15,7 @@ export type UserStatus = "Active" | "Inactive";
 export interface IUser {
   name: string;
   email: string;
+  pilotApplication?: Types.ObjectId;
   marketplace?: boolean;
   companyReview?: {company:string;registration:string;phone:string;state:string;reviewer?:Types.ObjectId;reviewedAt?:Date;note?:string};
   passwordHash: string;
@@ -63,6 +64,7 @@ const userSchema = new Schema<IUser>(
         reviewer:{type:Schema.Types.ObjectId,ref:"User"}, reviewedAt:Date, note:String,
       },{_id:false}), select:false
     },
+    pilotApplication:{type:Schema.Types.ObjectId,immutable:true,select:false},
     marketplace: {type:Boolean, immutable:true},
     passwordHash: {
       type: String,

@@ -1,5 +1,6 @@
 "use client";
 
+import {apiFetch} from "@/lib/api";
 import {ProofPanel} from "./proof";
 import { Business } from "./business";
 import { dashboardPath } from "@/lib/dashboard";
@@ -28,6 +29,15 @@ export default function Listings() {
   const [gps,setGps]=useState("");
   const [editCity,setEditCity]=useState("");
   const [draft,setDraft]=useState<Pick<Listing,"title"|"area"|"rent"|"locality">>();
+  const owner = user?.role === "Landlord";
+  const [application,setApplication]=useState<{title:string;area:number;rent:number;city:string;locality:string}>();
+  useEffect(()=>{
+    if(!owner||!user?.marketplace||user.reviewState!=="Approved")return;
+    let active=true;
+    apiFetch(process.env.NEXT_PUBLIC_API_URL+"/pilot/office",{cache:"no-store"})
+      .then(r=>r.ok?r.json():null).then(r=>{if(active)setApplication(r?.data)}).catch(()=>{});
+    return ()=>{active=false};
+  },[owner,user]);
   const [intakeError,setIntakeError]=useState("");
   const [editor, setEditor] = useState<Listing | "new" | null>(null);
   const [filter, setFilter] = useState("All");
@@ -36,7 +46,6 @@ export default function Listings() {
   const [browseVersion,setBrowseVersion]=useState(0);
   const [reload, setReload] = useState(0);
   const market = process.env.NEXT_PUBLIC_MARKETPLACE === "true";
-  const owner = user?.role === "Landlord";
   const client = user?.role === "Tenant";
   const admin = user?.role === "Admin" || user?.role === "Super Admin";
 
@@ -213,7 +222,7 @@ export default function Listings() {
       <strong><Building2 size={21}/> RICOZZ</strong>
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
-      {admin && <><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
+      {admin && <><Link href="/pilot">Pilot operations</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
       {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
       <Link href="/account">Account security</Link>
       <button className={styles.secondary} onClick={signOut}>Sign out</button>
@@ -242,6 +251,11 @@ export default function Listings() {
         setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       }}>Export filtered inventory</button>
     </aside>}
+    {client && <p style={{marginBlock:18}}><Link href="/pilot" style={{textDecoration:"underline"}}>Share feedback about your experience →</Link></p>}
+    {owner&&!editor&&application&&!busy&&!rows.some(r=>signature(r)===signature({...r,...application}))&&
+      <aside><h2>Continue your pilot application</h2><p>{application.title} · {application.city} · {application.area} sq ft</p>
+        <button onClick={()=>{openEditor("new");setEditCity(application.city);setDraft(application)}}>Review office draft</button>
+        <p>Confirm the details and pin. Submit for review, then add authorised photos and complete identity and ownership review.</p></aside>}
     {owner&&!editor&&<details className={styles.filters}>
       <summary>Start from a property sheet</summary>
       <p><a href="/ricozz-intake.tsv" download>Download spreadsheet template</a>. Copy one authorised row without the header. Paste five cells in order, separated by tabs. Use whole numbers without commas. Keep IDs and contact details out of the listing.</p>

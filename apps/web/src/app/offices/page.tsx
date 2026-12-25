@@ -67,10 +67,11 @@ export default function Offices(){
           <li><Bookmark/> Compare rents and get personalised picks</li>
           <li><MessagesSquare/> Negotiate rent directly with landlords</li>
         </ul>
-        <a style={{textDecoration:"underline"}} href="https://tenant-representation-web.vercel.app/offices?landlord=1">List your office as a landlord ↗</a></>}
+        <a style={{textDecoration:"underline"}} href="/pilot?role=landlord">List your office as a landlord ↗</a></>}
       </section>
       {user && user.role!=="Tenant" ? <section><h2>Use a customer account</h2><button onClick={signOut}>Sign out</button></section> :
       <form onSubmit={submit}>
+        <a style={{fontWeight:700,textDecoration:"underline"}} href={landlord?"/pilot?role=landlord":"/pilot"}>Request a pilot invitation →</a>
         <h2>{login?"Welcome back":landlord?"Landlord application":"Create a customer account"}</h2>
         <p>{login?"New to Ricozz?":"Already registered?"} <button type="button" disabled={busy} onClick={()=>{setLogin(!login);setError("");setSent("");}}>{login?"Sign up":"Log in"}</button></p>
         {!login && <>
