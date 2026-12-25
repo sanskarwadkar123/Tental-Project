@@ -251,6 +251,7 @@ export default function Listings() {
         setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       }}>Export filtered inventory</button>
     </aside>}
+    {(client||owner)&&<p style={{marginBlock:16}}><Link style={{textDecoration:"underline"}} href="/portal">{client?"My proposals & broker referrals":"Broker dashboard"} →</Link></p>}
     {client && <p style={{marginBlock:18}}><Link href="/pilot" style={{textDecoration:"underline"}}>Share feedback about your experience →</Link></p>}
     {owner&&!editor&&application&&!busy&&!rows.some(r=>signature(r)===signature({...r,...application}))&&
       <aside><h2>Continue your pilot application</h2><p>{application.title} · {application.city} · {application.area} sq ft</p>

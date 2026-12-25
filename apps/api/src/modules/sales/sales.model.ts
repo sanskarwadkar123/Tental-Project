@@ -18,7 +18,8 @@ schema.index({workspaceId:1,assigned:1,stage:1});
 schema.index({workspaceId:1,due:1,assigned:1});
 export const Lead=model("SalesLead",schema);
 
-const broker=new Schema({name:String,contact:String,key:String},{timestamps:true});
+const broker=new Schema({name:String,contact:String,key:String,account:oid},{timestamps:true,optimisticConcurrency:true});
+broker.index({workspaceId:1,account:1},{unique:true,partialFilterExpression:{account:{$type:"objectId"}}});
 broker.plugin(workspaceScopedPlugin);
 broker.index({workspaceId:1,key:1},{unique:true});
 export const Broker=model("SalesBroker",broker);
@@ -32,8 +33,8 @@ const review=new Schema({key:String,category:String,name:String,source:String,re
 review.plugin(workspaceScopedPlugin);
 review.index({workspaceId:1,key:1},{unique:true});
 export const Review=model("SalesReview",review);
-const commercial=new Schema({lead:oid,office:oid,type:String,tenant:String,site:String,area:Number,state:String,terms:Schema.Types.Mixed,
-  log:[{state:String,terms:Schema.Types.Mixed,proof:String,by:oid,at:Date}]},{timestamps:true,optimisticConcurrency:true});
+const commercial=new Schema({recipient:oid,signature:Schema.Types.Mixed,lead:oid,office:oid,type:String,tenant:String,site:String,area:Number,state:String,terms:Schema.Types.Mixed,
+  log:[{state:String,terms:Schema.Types.Mixed,proof:String,recipient:oid,name:String,by:oid,at:Date}]},{timestamps:true,optimisticConcurrency:true});
 commercial.plugin(workspaceScopedPlugin);
 export const Commercial=model("CommercialDocument",commercial);
 export const indiaDay=(ms:number)=>new Date(ms+19800000).toISOString().slice(0,10);

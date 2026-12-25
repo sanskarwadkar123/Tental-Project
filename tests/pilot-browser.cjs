@@ -137,6 +137,27 @@ async function run(){
     await a.getByLabel("Search documents").fill("Proposal");
     await text(a,"Print / Save PDF");
     await check(a,"commercial");
+    for(const stage of ["Review","Approved"]){
+      await a.getByLabel("Next stage").selectOption(stage);
+      await click(a,"Record stage");
+      await a.locator("summary").filter({hasText:stage+" · Sample Suite"}).first().waitFor();
+    }
+    await a.getByLabel("Verified customer email").fill("tenant@example.test");
+    await click(a,"Share in portal");
+    await text(a,"Shared in the customer portal.");
+    const recipient=await login("Tenant","Find your next office");
+    await recipient.goto(base+"/portal");
+    for(const action of ["Accept","Sign"]){
+      await recipient.getByLabel("Full name").fill("Tenant Demo");
+      await recipient.locator("select[name=action]").selectOption(action);
+      await recipient.locator("input[type=checkbox]").check();
+      await click(recipient,"Confirm decision");
+      await text(recipient,"Proposal · "+(action==="Accept"?"Accepted":"Signed"));
+    }
+    await text(recipient,"Download signature receipt");
+    await check(recipient,"signed-portal");
+    await recipient.goto(base+"/landlord/start");
+    await text(recipient,"Apply with office details →");
     await click(a,"Brochures");
     const download=a.waitForEvent("download");
     await a.getByRole("button",{name:"Download PDF"}).first().click();

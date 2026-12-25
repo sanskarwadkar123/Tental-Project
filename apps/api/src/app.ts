@@ -1,3 +1,4 @@
+import portal from "./modules/sales/portal";
 import salesRoutes from "./modules/sales/sales.routes";
 import pilotRoutes,{apply as applyForPilot} from "./modules/listings/pilot.routes";
 import {limitAuthRequests} from "./modules/users/auth.controller";
@@ -98,6 +99,7 @@ if (env.devEmailCapture) {
 
 app.post("/api/v1/pilot/apply",limitAuthRequests(5,15*60*1000),applyForPilot);
 app.use("/api/v1", requireAuth);
+app.use("/api/v1/portal",portal);
 app.use("/api/v1/pilot",pilotRoutes);
 app.use("/api/v1/listings", (req,res,next)=>{
   if(req.user?.role==="Landlord" && req.user.marketplace && req.user.reviewState!=="Approved"){

@@ -67,7 +67,7 @@ export default function Offices(){
           <li><Bookmark/> Compare rents and get personalised picks</li>
           <li><MessagesSquare/> Negotiate rent directly with landlords</li>
         </ul>
-        <a style={{textDecoration:"underline"}} href="/pilot?role=landlord">List your office as a landlord ↗</a></>}
+        <a style={{textDecoration:"underline"}} href="https://tenant-representation-web.vercel.app/landlord/start">List your office as a landlord ↗</a></>}
       </section>
       {user && user.role!=="Tenant" ? <section><h2>Use a customer account</h2><button onClick={signOut}>Sign out</button></section> :
       <form onSubmit={submit}>

@@ -15,7 +15,7 @@ export function isTransactionalEmailConfigured(): boolean {
   );
 }
 
-async function deliverTransactionalEmail(
+export async function deliverTransactionalEmail(
   to: string,
   subject: string,
   text: string,

@@ -123,7 +123,7 @@ export default function LoginPage() {
               <ShieldCheck size={15} />
               <span>Your account is protected by your workspace access.</span>
             </div>
-            <p className="auth-help"><Link href="/pilot?role=landlord">Apply as a landlord</Link></p>
+            <p className="auth-help"><Link href="https://tenant-representation-web.vercel.app/landlord/start">Apply as a landlord</Link></p>
             <p className="auth-help">Need access? Ask your Ricozz contact for an invitation.</p>
             <p className="auth-help">New company? <Link href="/create-workspace">Create a workspace</Link></p>
           </div>

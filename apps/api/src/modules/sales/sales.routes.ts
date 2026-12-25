@@ -1,3 +1,4 @@
+import {deliverTransactionalEmail,isTransactionalEmailConfigured} from "../users/password-reset.mailer";
 import {Router,type RequestHandler} from "express";
 import mongoose from "mongoose";
 import {z} from "zod";
@@ -44,7 +45,7 @@ router.get("/",safe(async(req,res)=>{
   const referrals=staff?undefined:await Referral.find().sort({createdAt:-1}).lean();
   const reviews=staff?undefined:await Review.find().sort({name:1}).lean();
   const documents=staff?undefined:await Commercial.find().sort({updatedAt:-1}).lean();
-  res.json({reviews,documents,leads,team,requirements,inventory,revenue,brokers,referrals});
+  res.json({channels:staff?undefined:channels(me.workspaceId),reviews,documents,leads,team,requirements,inventory,revenue,brokers,referrals});
 }));
 
 router.post("/import",admin,safe(async(req,res)=>{
@@ -173,8 +174,44 @@ router.post("/documents/change",admin,safe(async(req,res)=>{
     (v.state==="Signed"&&row.type==="Proposal")||(["Signed","Accepted","Shared"].includes(v.state)&&!v.proof)){
     res.status(409).json({message:"Check revision, stage and evidence link."});return}
   row.state=v.state;
-  if(v.terms)row.terms=v.terms;
+  if(row.recipient&&["Accepted","Signed","Declined"].includes(v.state)){res.status(409).json({message:"The customer must respond in the portal."});return}
+  if(v.terms){row.terms=v.terms;row.recipient=undefined;}
   row.log.push({state:v.state,proof:v.proof,terms:v.terms,at:new Date(),by:req.user!.id});
   await row.save();res.json({success:true});
+}));
+const cfg=process.env;
+function channels(workspace:string){
+  const enabled=workspace===cfg.RICOZZ_OUTREACH_WORKSPACE;
+  return {Email:enabled&&isTransactionalEmailConfigured()&&!!cfg.RICOZZ_VERIFIED_FROM&&cfg.RICOZZ_VERIFIED_FROM===cfg.SMTP_FROM&&!/resend\.dev/i.test(cfg.SMTP_FROM||""),
+    WhatsApp:enabled&&!!cfg.WA_TOKEN&&/^\d+$/.test(cfg.WA_PHONE_ID||"")&&/^v\d+\.0$/.test(cfg.WA_VERSION||"")&&!!cfg.WA_TEMPLATE&&!!cfg.WA_LANGUAGE};
+}
+router.post("/deliver",admin,safe(async(req,res)=>{
+  const input=z.object({id,version:z.number().int(),permission:z.literal(true)}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Consent required."});return}
+  const v=input.data,lead=await Lead.findOne({_id:v.id,__v:v.version,blocked:{$ne:true},stage:{$nin:["Won","Lost"]}});
+  const draft=lead?.outreach.at(-1);
+  if(!lead||draft?.action!=="Draft"||!draft.body||!draft.target){res.status(409).json({message:"Save a new draft on an open lead first."});return}
+  const email=draft.channel==="Email";
+  if(!channels(req.user!.workspaceId)[email?"Email":"WhatsApp"]){res.status(503).json({message:"Provider setup pending."});return}
+  const event=lead.outreach.create({action:"Submitting",body:draft.body,target:draft.target,channel:draft.channel,days:draft.days,at:new Date(),permission:true,by:req.user!.id});
+  lead.outreach.push(event);
+  await lead.save();
+  try{
+    if(email){
+      await deliverTransactionalEmail(draft.target,"Ricozz | Office leasing",draft.body,"<p>"+draft.body.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("\n","<br>")+"</p>");
+    }else{
+      const r=await fetch("https://graph.facebook.com/"+cfg.WA_VERSION+"/"+cfg.WA_PHONE_ID+"/messages",{method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
+        headers:{Authorization:"Bearer "+cfg.WA_TOKEN,"Content-Type":"application/json"},
+        body:JSON.stringify({messaging_product:"whatsapp",to:draft.target,type:"template",template:{name:cfg.WA_TEMPLATE,language:{code:cfg.WA_LANGUAGE},
+          components:[{type:"body",parameters:[{type:"text",text:draft.body}]}]}})});
+      if(!r.ok||!(await r.json()).messages?.[0]?.id)throw Error("Provider failed");
+    }
+  }catch{
+    await Lead.updateOne({_id:lead._id,"outreach._id":event._id},{$set:{"outreach.$.action":"Check delivery"},$inc:{__v:1}});
+    res.status(502).json({message:"Delivery unconfirmed. Check provider history before retrying."});return;
+  }
+  await Lead.updateOne({_id:lead._id,"outreach._id":event._id},{$set:{"outreach.$.action":"Submitted"},$inc:{__v:1}});
+  await Lead.updateOne({_id:lead._id,__v:lead.__v+1,blocked:{$ne:true}},{$set:{due:indiaDay(Date.now()+(draft.days||3)*86400000),...(lead.stage==="Research"?{stage:"Contacted"}:{})},$inc:{__v:1}});
+  res.json({success:true});
 }));
 export default router;

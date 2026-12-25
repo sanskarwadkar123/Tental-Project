@@ -14,14 +14,14 @@ type Lead={blocked?:boolean;outreach?:{action:string;at:string;target:string;bod
   stage:string;assigned?:string;notes?:string;due?:string;need?:Need;history:{at:string;stage:string;note:string}[]};
 type Office={description?:string;furnishing?:string;photos?:{_id:string}[];_id:string;title:string;city:string;locality?:string;area:number;rent:number};
 type Deal={closed:string;commission:number;payments:{at:string;amount:number}[]};
-type Board={documents?:Commercial[];reviews?:Review[];brokers?:{_id:string;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
+type Board={channels?:Record<string,boolean>;documents?:Commercial[];reviews?:Review[];brokers?:{_id:string;account?:string;__v:number;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
   requirements:{_id:string;title:string;preferredLocation:string;minimumArea:number;maximumArea:number;maximumBudget:number;minimumBudget:number}[]};
 const money=(v:number)=>"₹"+v.toLocaleString("en-IN");
 const date=(s:string)=>new Date(s).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"});
 const norm=(s:string)=>s.toLowerCase().trim().replace(/hinjewadi/g,"hinjawadi").replace(/\s+/g," ");
 const day=(v:Date)=>new Date(+v+19800000).toISOString().slice(0,10);
 async function api(path="",method="GET",body?:object){
-  const res=await apiFetch(process.env.NEXT_PUBLIC_API_URL+"/sales"+path,{cache:"no-store",method,
+  const res=await apiFetch(process.env.NEXT_PUBLIC_API_URL+(path.startsWith("/portal/")?"":"/sales")+path,{cache:"no-store",method,
     ...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
   const result=await res.json();
   if(!res.ok)throw Error(result.message||"Unable to load sales records.");
@@ -91,7 +91,7 @@ function Revenue({deals}:{deals:Deal[]}){
 type Terms={landlord:string;rent:number;deposit:number;start:string;end:string;details:string};
 type Entry={_id:string;__v:number;state:string;log:{state:string;note?:string;at:string;terms?:Terms;proof?:string}[]};
 type Review=Entry&{name:string;category:string;source:string;reference:string};
-type Commercial=Entry&{tenant:string;site:string;type:string;area:number;terms:Terms};
+type Commercial=Entry&{recipient?:string;signature?:{name:string;at:string};tenant:string;site:string;type:string;area:number;terms:Terms};
 type Desk={data:Board;save:Save;busy:boolean};
 function History({row}:{row:Entry}){
   return <details><summary>Activity · {row.log.length}</summary>
@@ -140,7 +140,7 @@ function Documents({data,save,busy}:Desk){
   const [q,search]=useState("");
   const docs=data.documents||[];
   return <><h2>Commercial documents</h2>
-    <p>Prepare a term sheet, review revisions and track external approvals. Use restricted HTTPS links for evidence. Sharing and signing happen outside Ricozz.</p>
+    <p>Prepare a term sheet, review revisions and track external approvals. Use restricted HTTPS links for evidence. Approved terms can also be shared directly with a verified portal account.</p>
     <details key={docs.length}><summary>New document</summary>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);save("/documents",{type:f.get("type"),lead:f.get("lead"),office:f.get("office"),terms:readTerms(f)},"Draft created.")}}>
         <label>Document type<select name="type"><option>Proposal</option><option>LOI</option><option>Lease</option></select></label>
@@ -162,17 +162,23 @@ function Documents({data,save,busy}:Desk){
         <form onSubmit={e=>{e.preventDefault();save("/documents/change",{id:d._id,version:d.__v,state:"Draft",proof:"",terms:readTerms(new FormData(e.currentTarget))},"Revision saved.")}}>
           <Fields t={d.terms}/><button disabled={busy}>Save revision</button>
         </form></details>}
+      {d.state==="Approved"&&<form onSubmit={e=>{
+        e.preventDefault();const email=new FormData(e.currentTarget).get("email");
+        if(confirm("Give "+email+" access to these terms for "+d.tenant+"?"))save("/portal/publish",{id:d._id,version:d.__v,email},"Shared in the customer portal.")
+      }}><label>Verified customer email<input type="email" required name="email"/></label><button disabled={busy}>Share in portal</button></form>}
+      {d.recipient&&<p>Portal recipient · {d.recipient}</p>}
+      {d.signature&&<p>Terms signed by {d.signature.name} · {date(d.signature.at)} · <a download={"signed-"+d._id+".json"} href={"data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(d.signature))}>Signature receipt</a></p>}
       {nextStates[d.state]&&!(d.type==="Proposal"&&d.state==="Accepted")&&<form key={"stage"+d.__v} onSubmit={e=>{
         e.preventDefault();const f=new FormData(e.currentTarget);
         if(confirm("Record status "+f.get("state")+"?"))save("/documents/change",{id:d._id,version:d.__v,...Object.fromEntries(f)},"Document updated.")}}>
-        <label>Next stage<select required name="state"><option value="">Choose</option>{nextStates[d.state].map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>Next stage<select required name="state"><option value="">Choose</option>{nextStates[d.state].filter(s=>!d.recipient||s==="Cancelled").map(s=><option key={s}>{s}</option>)}</select></label>
         <label>Evidence URL for shared, accepted or signed<input type="url" name="proof" placeholder="https://" maxLength={500}/></label>
         <button disabled={busy}>Record stage</button></form>}
       <History row={d}/>
     </details>)}</>
 }
 type Save=(path:string,body:object,message:string)=>void;
-function Outreach({lead:l,save,busy}:{lead:Lead;save:Save;busy:boolean}){
+function Outreach({lead:l,save,busy,channels}:{channels?:Record<string,boolean>;lead:Lead;save:Save;busy:boolean}){
   const last=l.outreach?.at(-1);
   const [channel,select]=useState(last?.channel||"Email"),[address,setAddress]=useState(last?.target||"");
   const [body,write]=useState(last?.action==="Draft"?last.body:l.kind==="Corporate"?
@@ -184,7 +190,7 @@ function Outreach({lead:l,save,busy}:{lead:Lead;save:Save;busy:boolean}){
   function record(action:string){
     if(action==="Stop"&&!confirm("Permanently block outreach and cancel follow-ups for this lead?"))return;
     if(action==="Sent"&&!confirm("Already sent this message? This records it and schedules a reminder."))return;
-    save("/"+l._id+"/outreach",{action,version:l.__v,channel,target,body:action==="Stop"?"":body,permission,days:action==="Sent"?days:3},action+" recorded.");
+    save("/"+l._id+"/outreach",{action,version:l.__v,channel,target,body:action==="Stop"?"":body,permission,days:action==="Sent"||action==="Draft"?days:3},action+" recorded.");
   }
   return <article><h2>Outreach</h2>
     {l.blocked?<strong>Do not contact · follow-ups stopped</strong>:<>
@@ -199,6 +205,8 @@ function Outreach({lead:l,save,busy}:{lead:Lead;save:Save;busy:boolean}){
     <header>
       {valid&&permission&&!["Won","Lost"].includes(l.stage)&&<a target="_blank" rel="noreferrer" href={(email?"mailto:"+target+"?subject=Ricozz%20office%20leasing&body=":"https://wa.me/"+target+"?text=")+encodeURIComponent(body)}>Open {channel} ↗</a>}
       <button disabled={busy||!valid} onClick={()=>record("Draft")}>Save draft</button>
+      {channels&&(channels[channel]?<button disabled={busy||!permission||!valid||last?.action!=="Draft"||last.channel!==channel||last.body!==body||last.target!==target}
+        onClick={()=>{if(confirm("Send saved draft now via "+channel+" to "+target+"?"))save("/deliver",{id:l._id,version:l.__v,permission:true},"Submitted to provider.")}}>Send saved draft</button>:<small>{channel} provider setup pending</small>)}
       <button disabled={busy||!valid||!permission||["Won","Lost"].includes(l.stage)||days<1||days>60||!Number.isInteger(days)} onClick={()=>record("Sent")}>Log sent</button>
       <button disabled={busy||!valid} onClick={()=>record("Replied")}>Log reply</button>
       <button disabled={busy} onClick={()=>record("Stop")}>Do not contact</button>
@@ -216,6 +224,13 @@ function Partners({data,save,busy}:{data:Board;save:Save;busy:boolean}){
       <label>Business contact<input required name="contact" minLength={5} maxLength={160}/></label>
       <button disabled={busy}>Add broker</button>
     </form></article>
+    {brokers.map(b=><details key={b._id+b.__v}><summary>{b.name} · {b.account?"Dashboard linked":"Link dashboard"}</summary>
+      <p>Link a verified customer or landlord account to show only this broker’s referrals and fees.</p>
+      {b.account?<button disabled={busy} onClick={()=>save("/portal/broker",{id:b._id,email:"",version:b.__v},"Access revoked.")}>Revoke access</button>:
+      <form onSubmit={e=>{e.preventDefault();const email=new FormData(e.currentTarget).get("email");
+        if(confirm("Give "+email+" access to "+b.name+" referrals?"))save("/portal/broker",{id:b._id,email,version:b.__v},"Broker dashboard linked.")}}>
+        <label>Verified broker account<input type="email" required name="email"/></label><button disabled={busy}>Link account</button>
+      </form>}</details>)}
     {!!brokers.length&&!!available.length&&<article><form key={referrals.length} onSubmit={e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);
       if(confirm("Confirm this broker and fee? Only one referral per lead is allowed."))save("/referrals",{broker:f.get("broker"),lead:f.get("lead"),fee:Number(f.get("fee"))},"Referral linked.")
@@ -403,7 +418,7 @@ export default function Sales(){
           <button disabled={busy}>Save lead</button>
         </form>
         {l.need?.city&&<Matches offices={data.inventory} need={l.need}/>}
-        <Outreach key={"out-"+l.__v} lead={l} save={save} busy={busy}/>
+        <Outreach channels={data.channels} key={"out-"+l.__v} lead={l} save={save} busy={busy}/>
         {l.history.slice().reverse().map((h,i)=><p key={i}>{date(h.at)} · {h.stage} · {h.note}</p>)}
       </>}</details>)}
     </>}
