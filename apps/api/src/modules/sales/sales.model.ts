@@ -27,4 +27,13 @@ referral.plugin(workspaceScopedPlugin);
 referral.index({workspaceId:1,lead:1},{unique:true});
 referral.index({workspaceId:1,reference:1},{unique:true,partialFilterExpression:{reference:{$type:"string"}}});
 export const Referral=model("BrokerReferral",referral);
+const review=new Schema({key:String,category:String,name:String,source:String,reference:String,state:String,
+  log:[{state:String,note:String,by:oid,at:Date}]},{timestamps:true,optimisticConcurrency:true});
+review.plugin(workspaceScopedPlugin);
+review.index({workspaceId:1,key:1},{unique:true});
+export const Review=model("SalesReview",review);
+const commercial=new Schema({lead:oid,office:oid,type:String,tenant:String,site:String,area:Number,state:String,terms:Schema.Types.Mixed,
+  log:[{state:String,terms:Schema.Types.Mixed,proof:String,by:oid,at:Date}]},{timestamps:true,optimisticConcurrency:true});
+commercial.plugin(workspaceScopedPlugin);
+export const Commercial=model("CommercialDocument",commercial);
 export const indiaDay=(ms:number)=>new Date(ms+19800000).toISOString().slice(0,10);

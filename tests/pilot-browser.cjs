@@ -127,6 +127,16 @@ async function run(){
     await a.getByLabel("Business contact").fill("partner@example.org");
     await click(a,"Add broker");
     await text(a,"Broker added.");
+    await click(a,"Documents");
+    await a.getByText("New document",{exact:true}).click();
+    for(const k of ["lead","office"]) await a.locator("[name="+k+"]").selectOption({index:1});
+    for(const [k,v] of Object.entries({landlord:"Test owner",rent:"60000",deposit:"100000",start:"2027-01-01",end:"2028-01-01",details:"Rent schedule"}))
+      await a.fill("[name="+k+"]",v);
+    await click(a,"Create draft");
+    await text(a,"Draft created.");
+    await a.getByLabel("Search documents").fill("Proposal");
+    await text(a,"Print / Save PDF");
+    await check(a,"commercial");
     await click(a,"Brochures");
     const download=a.waitForEvent("download");
     await a.getByRole("button",{name:"Download PDF"}).first().click();

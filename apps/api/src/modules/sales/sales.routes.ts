@@ -1,7 +1,7 @@
 import {Router,type RequestHandler} from "express";
 import mongoose from "mongoose";
 import {z} from "zod";
-import {Lead,stages,kinds,Broker,Referral,indiaDay} from "./sales.model";
+import {Review,Commercial,Lead,stages,kinds,Broker,Referral,indiaDay} from "./sales.model";
 import {requireRoles} from "../users/auth.middleware";
 import User from "../users/user.model";
 import {Listing} from "../listings/listing.model";
@@ -42,7 +42,9 @@ router.get("/",safe(async(req,res)=>{
   const revenue=staff?undefined:await Pipeline.find({closed:{$exists:true}}).select("closed rent commission payments.amount payments.at").lean();
   const brokers=staff?undefined:await Broker.find().sort({name:1}).lean();
   const referrals=staff?undefined:await Referral.find().sort({createdAt:-1}).lean();
-  res.json({leads,team,requirements,inventory,revenue,brokers,referrals});
+  const reviews=staff?undefined:await Review.find().sort({name:1}).lean();
+  const documents=staff?undefined:await Commercial.find().sort({updatedAt:-1}).lean();
+  res.json({reviews,documents,leads,team,requirements,inventory,revenue,brokers,referrals});
 }));
 
 router.post("/import",admin,safe(async(req,res)=>{
@@ -128,5 +130,51 @@ router.post("/:id/outreach",safe(async(req,res)=>{
   lead.outreach.push({...v,at:new Date(),by:me.id});
   await lead.save();
   res.json({success:true});
+}));
+router.post("/intake",admin,safe(async(req,res)=>{
+  const input=z.array(z.object({category:z.enum(["Partner","Office","Corporate"]),name:line(180).min(2),source,reference:line(500)}).strict()).min(1).max(150).safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Invalid intake rows."});return}
+  let count=0;
+  await mongoose.connection.transaction(async session=>{
+    const rows=new Map(input.data.map(r=>[r.category+"-"+normal(r.name),r]));
+    const keys=await Review.find({key:{$in:[...rows.keys()]}}).session(session).distinct("key");
+    keys.forEach(k=>rows.delete(k));
+    count=rows.size;
+    if(count)await Review.insertMany([...rows].map(([key,r])=>({...r,key,state:"Pending"})),{session});
+  });
+  res.json({count});
+}));
+router.post("/review",admin,safe(async(req,res)=>{
+  const input=z.object({id,version:z.number().int(),state:z.enum(["Confirmed","Rejected","Pending"]),note:line(500).min(12)}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Include a dated evidence reference or reason."});return}
+  const v=input.data,row=await Review.findById(v.id);
+  if(!row||row.__v!==v.version){res.status(409).json({message:"Reload review."});return}
+  row.state=v.state;row.log.push({state:v.state,note:v.note,at:new Date(),by:req.user!.id});
+  await row.save();res.json({success:true});
+}));
+const terms=z.object({landlord:line(180).min(2),rent:z.number().int().positive().max(1e10),deposit:z.number().int().min(0).max(1e11),
+  start:z.string().date(),end:z.string().date(),details:z.string().trim().min(5).max(4000)}).strict().refine(v=>v.end>v.start);
+router.post("/documents",admin,safe(async(req,res)=>{
+  const input=z.object({lead:id,office:id,type:z.enum(["Proposal","LOI","Lease"]),terms}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Check commercial terms and date range."});return}
+  const v=input.data;
+  const tenant=await Lead.findOne({_id:v.lead,kind:"Corporate"}),place=await Listing.findOne({_id:v.office,status:"Approved"});
+  if(!tenant||!place){res.status(400).json({message:"Select a corporate lead and approved office."});return}
+  const row=await Commercial.create({...v,tenant:tenant.company,site:[place.title,place.locality,place.city].filter(Boolean).join(", "),
+    area:place.area,state:"Draft",log:[{state:"Draft",terms:v.terms,by:req.user!.id,at:new Date()}]});
+  res.json({id:row.id});
+}));
+const transitions:Record<string,string[]>={Draft:["Draft","Review","Cancelled"],Review:["Draft","Approved","Cancelled"],Approved:["Shared","Draft","Cancelled"],Shared:["Accepted","Declined","Draft","Cancelled"],Accepted:["Signed","Cancelled"]};
+router.post("/documents/change",admin,safe(async(req,res)=>{
+  const input=z.object({id,version:z.number().int(),state:line(20),proof:z.union([source,z.literal("")]),terms:terms.optional()}).strict().safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Check dates, terms and HTTPS evidence link."});return}
+  const v=input.data,row=await Commercial.findById(v.id);
+  if(!row||row.__v!==v.version||!transitions[row.state!]?.includes(v.state)||!!v.terms!==(v.state==="Draft")||
+    (v.state==="Signed"&&row.type==="Proposal")||(["Signed","Accepted","Shared"].includes(v.state)&&!v.proof)){
+    res.status(409).json({message:"Check revision, stage and evidence link."});return}
+  row.state=v.state;
+  if(v.terms)row.terms=v.terms;
+  row.log.push({state:v.state,proof:v.proof,terms:v.terms,at:new Date(),by:req.user!.id});
+  await row.save();res.json({success:true});
 }));
 export default router;

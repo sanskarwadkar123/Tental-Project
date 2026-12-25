@@ -145,6 +145,25 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await external("GET","sales")).leads.length,0);
   const sales=await admin("GET","sales");
   assert.equal(sales.inventory.length,1);
+  const batch=[{name:"Office ABC",category:"Office",source:"https://example.org",reference:"Test"}];
+  assert.equal((await admin("POST","sales/intake",batch)).count,1);
+  assert.equal((await admin("POST","sales/intake",batch)).count,0);
+  const reviewId=(await admin("GET","sales")).reviews[0]._id;
+  await admin("POST","sales/review",{id:reviewId,version:0,state:"Rejected",note:"Test unavailable"});
+  const terms12={landlord:"Owner",rent:50000,deposit:100000,start:"2027-02-01",end:"2028-01-31",details:"Test terms"};
+  const doc12={lead:sales.leads[0]._id,office:sales.inventory[0]._id,type:"Lease",terms:terms12};
+  await consultant("POST","sales/documents",doc12,403);
+  await external("POST","sales/documents",doc12,400);
+  const docId=(await admin("POST","sales/documents",doc12)).id;
+  const move12={id:docId,version:0,proof:"",state:"Signed"};
+  await admin("POST","sales/documents/change",move12,409);
+  await admin("POST","sales/documents/change",{...move12,state:"Draft",terms:{...terms12,rent:48000}});
+  await admin("POST","sales/documents/change",{...move12,state:"Review"},409);
+  for(const [i,state] of ["Review","Approved","Shared","Accepted","Signed"].entries())
+    await admin("POST","sales/documents/change",{...move12,version:i+1,state,proof:"https://example.org/doc"});
+  assert.equal((await admin("GET","sales")).documents[0].terms.rent,48000);
+  assert.equal((await consultant("GET","sales")).documents,undefined);
+  assert.equal((await external("GET","sales")).documents.length,0);
   const leadPath="sales/"+sales.leads[0]._id;
   const update={version:0,assigned:agent,notes:"Call",due:"2030-01-01",stage:"Contacted",need:{city:"Pune",locality:"",minArea:700,maxArea:1000,maxRent:50000}};
   await admin("PATCH",leadPath,update);

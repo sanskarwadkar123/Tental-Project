@@ -14,7 +14,7 @@ type Lead={blocked?:boolean;outreach?:{action:string;at:string;target:string;bod
   stage:string;assigned?:string;notes?:string;due?:string;need?:Need;history:{at:string;stage:string;note:string}[]};
 type Office={description?:string;furnishing?:string;photos?:{_id:string}[];_id:string;title:string;city:string;locality?:string;area:number;rent:number};
 type Deal={closed:string;commission:number;payments:{at:string;amount:number}[]};
-type Board={brokers?:{_id:string;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
+type Board={documents?:Commercial[];reviews?:Review[];brokers?:{_id:string;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
   requirements:{_id:string;title:string;preferredLocation:string;minimumArea:number;maximumArea:number;maximumBudget:number;minimumBudget:number}[]};
 const money=(v:number)=>"₹"+v.toLocaleString("en-IN");
 const date=(s:string)=>new Date(s).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"});
@@ -88,6 +88,89 @@ function Revenue({deals}:{deals:Deal[]}){
     <Link href="/enquiries">Record deals and receipts →</Link></article></>
 }
 
+type Terms={landlord:string;rent:number;deposit:number;start:string;end:string;details:string};
+type Entry={_id:string;__v:number;state:string;log:{state:string;note?:string;at:string;terms?:Terms;proof?:string}[]};
+type Review=Entry&{name:string;category:string;source:string;reference:string};
+type Commercial=Entry&{tenant:string;site:string;type:string;area:number;terms:Terms};
+type Desk={data:Board;save:Save;busy:boolean};
+function History({row}:{row:Entry}){
+  return <details><summary>Activity · {row.log.length}</summary>
+    {row.log.slice().reverse().map((h,i)=><article key={i}><b>{date(h.at)} · {h.state}</b> {h.note}
+      {h.proof&&<a href={h.proof} target="_blank" rel="noreferrer">Evidence ↗</a>}
+      {h.terms&&<TermsView t={h.terms}/>}</article>)}</details>
+}
+function Intake({data,save,busy}:Desk){
+  const [category,pick]=useState("Partner"),[q,search]=useState(""),[state,filter]=useState("Pending");
+  const rows=data.reviews||[];
+  return <><h2>Pune verification</h2>
+    <p>Private research queue. Confirm partner identity and mandate, office availability and permission to list, or a corporate contact’s role directly. Record a dated reference without identity numbers. Confirmation does not publish a listing.</p>
+    <nav>{["Partner","Office","Corporate"].map(k=><button key={k} aria-pressed={category===k} onClick={()=>{pick(k);search("")}}>{k} · {rows.filter(r=>r.category===k&&r.state==="Confirmed").length} of {rows.filter(r=>r.category===k).length} confirmed</button>)}</nav>
+    <header><input type="search" placeholder="Name or locality" value={q} onChange={e=>search(e.target.value)}/>
+    <select aria-label="Verification status" value={state} onChange={e=>filter(e.target.value)}>{["Pending","Confirmed","Rejected"].map(s=><option key={s}>{s}</option>)}</select>
+    <Link href="/listings">Listing management →</Link></header>
+    {rows.filter(r=>r.state===state&&r.category===category&&norm(r.name+" "+r.reference).includes(norm(q))).map(r=><details key={r._id}>
+      <summary><b>{r.name}</b> · {r.state}</summary>
+      <p><a target="_blank" rel="noreferrer" href={r.source}>Check source ↗</a> · {r.reference.startsWith("https://")?<a href={r.reference} target="_blank" rel="noreferrer">Research record ↗</a>:r.reference}</p>
+      <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);
+        if(f.get("state")==="Confirmed"&&!confirm("Have you directly checked the required evidence?"))return;
+        save("/review",{id:r._id,version:r.__v,...Object.fromEntries(f)},"Review saved.")}}>
+        <label>Decision<select required name="state"><option value="">Select</option>{["Confirmed","Rejected","Pending"].filter(s=>s!==state).map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>Evidence reference and date<input required minLength={12} maxLength={500} name="note"/></label>
+        <button disabled={busy}>Save decision</button>
+      </form><History row={r}/>
+    </details>)}</>
+}
+function TermsView({t}:{t:Terms}){
+  return <><p>Landlord · {t.landlord}</p><p>Monthly rent · {money(t.rent)} &nbsp; Deposit · {money(t.deposit)}</p>
+    <p>Term · {t.start} to {t.end}</p><p style={{whiteSpace:"pre-wrap"}}>{t.details}</p></>
+}
+function Fields({t}:{t?:Terms}){
+  return <><label>Landlord legal name<input name="landlord" minLength={2} maxLength={180} required defaultValue={t?.landlord}/></label>
+    <label>Monthly rent (₹)<input name="rent" type="number" min={1} required defaultValue={t?.rent}/></label>
+    <label>Deposit (₹)<input name="deposit" type="number" min={0} required defaultValue={t?.deposit}/></label>
+    <label>Start date<input name="start" type="date" required defaultValue={t?.start}/></label>
+    <label>End date<input name="end" type="date" required defaultValue={t?.end}/></label>
+    <label className={css.full}>Commercial terms and conditions<textarea name="details" required minLength={5} maxLength={4000} rows={6} defaultValue={t?.details} placeholder="Maintenance, escalation, fit-out, lock-in, notice and other agreed terms"/></label></>
+}
+function readTerms(f:FormData){
+  return {landlord:f.get("landlord"),rent:Number(f.get("rent")),deposit:Number(f.get("deposit")),start:f.get("start"),end:f.get("end"),details:f.get("details")}
+}
+const nextStates:Record<string,string[]>={Draft:["Review","Cancelled"],Review:["Approved","Cancelled"],Approved:["Shared","Cancelled"],Shared:["Accepted","Declined","Cancelled"],Accepted:["Signed","Cancelled"]};
+function Documents({data,save,busy}:Desk){
+  const [q,search]=useState("");
+  const docs=data.documents||[];
+  return <><h2>Commercial documents</h2>
+    <p>Prepare a term sheet, review revisions and track external approvals. Use restricted HTTPS links for evidence. Sharing and signing happen outside Ricozz.</p>
+    <details key={docs.length}><summary>New document</summary>
+      <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);save("/documents",{type:f.get("type"),lead:f.get("lead"),office:f.get("office"),terms:readTerms(f)},"Draft created.")}}>
+        <label>Document type<select name="type"><option>Proposal</option><option>LOI</option><option>Lease</option></select></label>
+        <label>Corporate prospect<select required name="lead"><option value="">Choose tenant</option>{data.leads.filter(l=>l.kind==="Corporate").map(l=><option key={l._id} value={l._id}>{l.company}</option>)}</select></label>
+        <label>Approved office<select name="office" required><option value="">Choose office</option>{data.inventory.map(o=><option key={o._id} value={o._id}>{o.title} · {o.city} · {money(o.rent)}</option>)}</select></label>
+        <Fields/><button disabled={busy}>Create draft</button>
+      </form></details>
+    <header><input type="search" aria-label="Search documents" placeholder="Tenant, office, type or stage" value={q} onChange={e=>search(e.target.value)}/>{docs.length} documents</header>
+    {docs.filter(d=>norm([d.tenant,d.type,d.site,d.state].join(" ")).includes(norm(q))).map(d=><details key={d._id} open={!!q}>
+      <summary><b>{d.tenant} · {d.type}</b> · {d.state} · {d.site}</summary>
+      <article id={"sheet-"+d._id}>
+        <h2>Ricozz · {{Proposal:"Commercial proposal",LOI:"Letter of intent",Lease:"Lease agreement"}[d.type]} · Terms summary</h2>
+        <p>{d._id} · Revision {d.log.filter(x=>x.terms).length} · {d.state}</p>
+        <b>Tenant · {d.tenant}</b><p>{d.site} · {d.area} sq ft</p>
+        <TermsView t={d.terms}/><p>For discussion and review. Refer to the separately signed document for execution.</p>
+      </article>
+      <button onClick={()=>{const win=window.open("","_blank");if(win){win.opener=null;win.document.title="Ricozz "+d.type;win.document.body.style.cssText="font:16px/1.6 Arial;color:#153d34;margin:8%;overflow-wrap:anywhere";win.document.body.append(document.getElementById("sheet-"+d._id)!.cloneNode(true));win.print()}}}>Print / Save PDF</button>
+      {["Draft","Review","Approved","Shared"].includes(d.state)&&<details key={d.__v}><summary>Revise as draft</summary>
+        <form onSubmit={e=>{e.preventDefault();save("/documents/change",{id:d._id,version:d.__v,state:"Draft",proof:"",terms:readTerms(new FormData(e.currentTarget))},"Revision saved.")}}>
+          <Fields t={d.terms}/><button disabled={busy}>Save revision</button>
+        </form></details>}
+      {nextStates[d.state]&&!(d.type==="Proposal"&&d.state==="Accepted")&&<form key={"stage"+d.__v} onSubmit={e=>{
+        e.preventDefault();const f=new FormData(e.currentTarget);
+        if(confirm("Record status "+f.get("state")+"?"))save("/documents/change",{id:d._id,version:d.__v,...Object.fromEntries(f)},"Document updated.")}}>
+        <label>Next stage<select required name="state"><option value="">Choose</option>{nextStates[d.state].map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>Evidence URL for shared, accepted or signed<input type="url" name="proof" placeholder="https://" maxLength={500}/></label>
+        <button disabled={busy}>Record stage</button></form>}
+      <History row={d}/>
+    </details>)}</>
+}
 type Save=(path:string,body:object,message:string)=>void;
 function Outreach({lead:l,save,busy}:{lead:Lead;save:Save;busy:boolean}){
   const last=l.outreach?.at(-1);
@@ -253,8 +336,10 @@ export default function Sales(){
     <header><strong>RICOZZ / SALES</strong><Link href="/crm">CRM</Link><Link href="/enquiries">Enquiries</Link>
       {admin&&<Link href="/pilot">Pilot</Link>}<button disabled={busy} onClick={()=>void run(refresh)}>Refresh</button></header>
     <h1>Sales pipeline</h1>
-    <nav>{["Pipeline","Matches","Brochures",...(admin?["Referrals","Revenue","Add leads"]:[])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{view(t);say("")}}>{t}</button>)}</nav>
+    <nav>{["Pipeline","Matches","Brochures",...(admin?["Verification","Documents","Referrals","Revenue","Add leads"]:[])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{view(t);say("")}}>{t}</button>)}</nav>
     {message&&<p role="status" className={css.status}>{message}</p>}
+    {tab==="Verification"&&admin&&<Intake data={data} save={save} busy={busy}/>}
+    {tab==="Documents"&&admin&&<Documents data={data} save={save} busy={busy}/>}
     {tab==="Referrals"&&admin&&<Partners data={data} save={save} busy={busy}/>}
     {tab==="Brochures"&&<><h2>Office brochures</h2>
       <p>Only approved listings are available. Review each PDF before sharing.</p>
