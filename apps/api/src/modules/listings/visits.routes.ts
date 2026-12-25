@@ -21,7 +21,7 @@ const pipelineSchema=new Schema({
 },{timestamps:true,optimisticConcurrency:true});
 pipelineSchema.plugin(workspaceScopedPlugin);
 pipelineSchema.index({workspaceId:1,listing:1,tenant:1},{unique:true});
-const Pipeline=model("EnquiryProgress",pipelineSchema);
+export const Pipeline=model("EnquiryProgress",pipelineSchema);
 const router = Router();
 const admin = ["Admin","Super Admin"] as const;
 const staff = [...admin,"Consultant"] as const;

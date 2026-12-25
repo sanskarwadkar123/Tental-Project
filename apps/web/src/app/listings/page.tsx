@@ -222,7 +222,7 @@ export default function Listings() {
       <strong><Building2 size={21}/> RICOZZ</strong>
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
-      {admin && <><Link href="/pilot">Pilot operations</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
+      {admin && <><Link href="/sales">Sales CRM</Link><Link href="/pilot">Pilot operations</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
       {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
       <Link href="/account">Account security</Link>
       <button className={styles.secondary} onClick={signOut}>Sign out</button>

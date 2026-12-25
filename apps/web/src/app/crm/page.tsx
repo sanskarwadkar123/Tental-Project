@@ -371,6 +371,7 @@ export default function CRMPage() {
           <div>
             <p className="eyebrow">WORKSPACE / CRM</p>
             {["Admin","Super Admin","Consultant"].includes(user?.role || "") && <a href="/enquiries">Listing enquiries &amp; visits →</a>}
+            {["Admin","Super Admin","Consultant"].includes(user?.role || "") && <a href="/sales"> Sales CRM →</a>}
             <h1>Clients</h1>
             <p>Manage tenant relationships and client information.</p>
           </div>

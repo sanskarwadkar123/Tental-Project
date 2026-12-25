@@ -1,0 +1,27 @@
+.page{max-width:1140px;min-height:95vh;background:#f8f8f3;color:#19392f;padding:36px clamp(14px,4vw,54px) 90px;margin:auto;line-height:1.55;overflow-wrap:anywhere}
+.page h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.04em;line-height:1.1;margin:32px 0 18px}
+.page h2,.page h3{font-size:22px;font-weight:650}
+.page p{margin:12px 0}
+.page header,.page nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0}
+.page a{color:#155b49;text-decoration:underline}
+.page header strong{margin-right:auto;letter-spacing:.12em}
+.page button,.page input:not([type=checkbox]),.page select,.page textarea{font:inherit;max-width:100%;min-width:0;color:inherit;border-radius:10px;padding:10px 14px;min-height:46px;background:white;border:1px solid #b4c6be}
+.page button{cursor:pointer;background:#164839;color:white;font-weight:600}
+.page button[aria-pressed=false]{background:white;color:#164839}
+.page button:disabled{opacity:.55}
+.page header input[type=search]{flex:1 0 min(300px,100%)}
+.page label{display:block;font-weight:550;min-width:0}
+.page input[type=checkbox]{accent-color:#174737;width:19px;height:19px;vertical-align:middle}
+.page article,.page details,.status{background:white;border:1px solid #d7e0dc;padding:18px;border-radius:15px;margin:12px 0}
+.page summary{cursor:pointer}
+.page summary strong{display:inline-block;background:#e3efe8;border-radius:18px;padding:3px 10px;font-size:14px}
+.page form,.grid,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:16px 0}
+.page form{align-items:end}
+.page form input:not([type=checkbox]),.page form select,.page textarea,.page input[type=file]{display:block;width:100%;margin-top:7px}
+.page form label:first-letter{text-transform:uppercase}
+.full{grid-column:1/-1;min-width:0}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));background:#173e34;color:white;padding:22px;border-radius:18px}
+.stats b{display:block;color:#ffdc90;font-size:clamp(19px,2.6vw,30px)}
+.late{color:#a13019;font-weight:bold}
+.matches,.status{background:#fff2cb;padding:14px;border-radius:12px}
+@media(max-width:680px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.page nav button{flex:auto}.page details{padding:12px}.page input[type=file]{padding-inline:3px}}

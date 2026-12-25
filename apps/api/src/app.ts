@@ -1,3 +1,4 @@
+import salesRoutes from "./modules/sales/sales.routes";
 import pilotRoutes,{apply as applyForPilot} from "./modules/listings/pilot.routes";
 import {limitAuthRequests} from "./modules/users/auth.controller";
 import listingRoutes from "./modules/listings/listing.routes";
@@ -122,6 +123,7 @@ app.use("/api/v1", (req, res, next) => {
 // PROTECTED BUSINESS ROUTES
 // ============================================
 
+app.use("/api/v1/sales",salesRoutes);
 app.use("/api/v1/clients", clientRoutes);
 app.use("/api/v1/engagements", engagementRoutes);
 app.use("/api/v1/requirements", requirementRoutes);

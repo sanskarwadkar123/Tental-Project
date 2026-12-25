@@ -98,6 +98,7 @@ export default function DashboardPage() {
           </div>
           <div className="overview-actions">
             {(user?.role === "Admin" || user?.role === "Super Admin") && <Link className="overview-secondary-action" href="/admin/dashboard">Review listings</Link>}
+            {user?.role === "Consultant" && <Link className="overview-secondary-action" href="/sales">Sales CRM</Link>}
             {user?.role === "Consultant" && <Link className="overview-secondary-action" href="/enquiries">Assigned enquiries</Link>}
             <Link className="overview-secondary-action" href="/crm"><Plus size={16} /> Add client</Link>
             <Link className="overview-primary-action" href="/engagements?new=1"><Plus size={16} /> New engagement</Link>

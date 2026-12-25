@@ -90,6 +90,51 @@ async function run(){
   await next.prepare();
   await listen(web=http.createServer(next.getRequestHandler()),3107);
   browser=await chromium.launch({channel:process.env.QA_BROWSER||"chrome",headless:true});
+  if(process.env.QA_SALES){
+    const {Listing}=require("../apps/api/dist/modules/listings/listing.model");
+    const office={title:"Sample Suite",city:"Pune",locality:"Baner",area:1200,rent:60000,owner:(await User.findOne({role:"Landlord"})).id};
+    await Listing.create([{...office,status:"Approved"},{...office,status:"Pending"},{...office,status:"Approved",rent:80000}]);
+    const a=await login("Admin","Listing reviews",1366);
+    await a.goto(base+"/sales");
+    await click(a,"Add leads");
+    const file=a.getByLabel("Lead file");
+    await file.setInputFiles(path.resolve(__dirname,"../ops/pune-prospects.csv"));
+    await text(a,"22 new · 0 duplicates");
+    await click(a,"Import leads");
+    await text(a,"22 added · 0 duplicates skipped.");
+    await click(a,"Add leads");
+    await file.setInputFiles(path.resolve(__dirname,"../ops/pune-prospects.csv"));
+    await text(a,"0 new · 22 duplicates");
+    if(process.env.QA_XLSX){
+      await file.setInputFiles(process.env.QA_XLSX);
+      await text(a,"1 new · 0 duplicates");
+    }
+    await click(a,"Pipeline");
+    await a.getByLabel("Search leads").fill("Cybage");
+    await a.locator("summary").first().click();
+    await a.locator("[name=assigned]").selectOption({index:1});
+    await a.locator("[name=stage]").selectOption("Qualified");
+    await a.locator("[name=active]").check();
+    for(const [k,v] of Object.entries({minArea:"1000",maxArea:"1400",maxRent:"65000",locality:"Baner"}))
+      await a.fill("[name="+k+"]",v);
+    await click(a,"Save lead");
+    await text(a,"Saved Cybage Software.");
+    await click(a,"Matches");
+    await text(a,"1 approved matches");
+    await check(a,"sales-matches");
+    await click(a,"Revenue");
+    await text(a,"Commission revenue");
+    await check(a,"sales-revenue");
+    const c=await login("Consultant","Assigned enquiries");
+    await c.goto(base+"/sales");
+    await text(c,"Cybage Software");
+    assert.equal(await c.locator("summary").count(),1);
+    assert.equal(await c.getByText("Revenue",{exact:true}).count(),0);
+    await check(c,"assigned-leads");
+    assert.deepEqual(errors,[]);
+    console.log("Sales import, duplicates, scope, matching and revenue passed");
+    return;
+  }
   if(process.env.QA_INTAKE){
     process.env.CUSTOMER_WORKSPACE_ID="000000000000000000000001";
     const admin=await login("Admin","Listing reviews",1366);
