@@ -27,8 +27,14 @@ export async function subjects(id:string,owner?:string,version?:number){
   if(!/^[a-f0-9]{24}$/.test(id))return;
   const l=await Listing.findOne({_id:id,...(version!==undefined?{__v:version}:{}),...(owner?{owner}:{})}).select("owner title city locality pin area").lean();
   if(!l)return;
+  return proofKeys(l,id);
+}
+export function proofKeys(l:{owner:unknown;title:string;city:string;locality?:string|null;pin?:{lat:number;lng:number}|null;area:number},id:string){
   const fingerprint=createHash("sha256").update(JSON.stringify([l.title,l.city,l.locality,l.pin?.lat,l.pin?.lng,l.area])).digest("hex");
   return {identity:"identity/"+l.owner,ownership:"ownership/"+l.owner+"/"+id+"/"+fingerprint};
+}
+export async function approvedSubjects(keys:string[]){
+  return new Set(await Proof.distinct("subject",{subject:{$in:keys},state:"Approved",$or:[{expires:null},{expires:{$gt:new Date()}}]}));
 }
 export async function verified(id:string,version:number){
   const keys=await subjects(id,undefined,version);

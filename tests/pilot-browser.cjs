@@ -183,14 +183,15 @@ async function run(){
     const admin=await login("Admin","Listing reviews",1366);
     const applicant=latest=await browser.newPage({viewport:{width:360,height:820}});
     applicant.setDefaultTimeout(15000);
-    await applicant.goto(base+"/pilot?role=landlord");
-    const values={name:"Sample Owner",email:"pilot-owner@example.test",company:"Sample Offices",phone:"+919123456789",city:"Pune",
+    await applicant.goto(base+"/pune?role=landlord&via=leasing");
+    await applicant.fill("[name=availableFrom]","2027-01-10");
+    const values={name:"Sample Owner",email:"pilot-owner@example.test",company:"Sample Offices",phone:"+919123456789",
       title:"Pilot building",locality:"Baner",rent:"56000",area:"900"};
     for(const [k,v] of Object.entries(values))await applicant.fill("[name="+k+"]",v);
     await applicant.check("[name=authority]");
     await applicant.check("[name=consent]");
     await check(applicant,"pilot-apply");
-    await click(applicant,"Request invitation");
+    await click(applicant,"Submit office for review");
     await text(applicant,"Request received");
     await admin.goto(base+"/pilot");
     await click(admin,"Create invitation");
@@ -250,6 +251,20 @@ async function run(){
     await click(admin,"Resolve");
     await admin.getByText(/OTHER ACCOUNT · Resolved/).waitFor();
     await check(admin,"pilot-board");
+    const buyer=await browser.newPage({viewport:{width:360,height:800}});
+    await buyer.goto(base+"/pune?via=corporate");
+    await text(buyer,"Plan your Pune office visit");
+    for(const [key,value] of Object.entries({name:"Test Buyer",company:"Local Team",phone:"+919876543211",email:"buyer@example.test",locality:"Any",minArea:"500",maxRent:"85000"}))
+      await buyer.fill("[name="+key+"]",value);
+    await buyer.selectOption("[name=visit]","Flexible visit");
+    await buyer.check("[name=consent]");
+    await check(buyer,"pune-requirement");
+    await click(buyer,"Send office requirement");
+    await text(buyer,"Request received");
+    await admin.goto(base+"/pilot");
+    await text(admin,"Pune launch");
+    await admin.getByText(/Flexible visit/).first().waitFor();
+    await check(admin,"launch");
     assert.deepEqual(errors,[]);
     console.log("Pilot invitation, approval, property draft and feedback passed");
     return;

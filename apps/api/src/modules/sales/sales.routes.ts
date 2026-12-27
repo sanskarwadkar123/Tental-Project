@@ -40,7 +40,7 @@ router.get("/",safe(async(req,res)=>{
   const requirements=await Requirement.find({status:"Active",propertyType:"Office",...(staff?{engagement}:{})})
     .select("title preferredLocation minimumArea maximumArea minimumBudget maximumBudget").lean();
   const inventory=await Listing.find({status:"Approved"}).select("title locality city area rent furnishing description photos._id").lean();
-  const revenue=staff?undefined:await Pipeline.find({closed:{$exists:true}}).select("closed rent commission payments.amount payments.at").lean();
+  const revenue=staff?undefined:await Pipeline.find({closed:{$exists:true}}).select("closed rent commission collectionDue billTo payments.amount payments.at").lean();
   const brokers=staff?undefined:await Broker.find().sort({name:1}).lean();
   const referrals=staff?undefined:await Referral.find().sort({createdAt:-1}).lean();
   const reviews=staff?undefined:await Review.find().sort({name:1}).lean();

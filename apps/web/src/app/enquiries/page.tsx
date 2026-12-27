@@ -11,7 +11,7 @@ import local from "./visits.module.css";
 
 type Slot = { id:string; start:string; state:"Scheduled"|"Completed"|"Cancelled"|"Open"; feedback?:string; rating?:number };
 type Entry = {
-  progress?:{_id:string;payments?:{amount:number;at:string;reference:string}[];__v:number;note?:string;due?:string;closed?:string;rent?:number;commission?:number};
+  progress?:{billTo?:string;collectionDue?:string;_id:string;payments?:{amount:number;at:string;reference:string}[];__v:number;note?:string;due?:string;closed?:string;rent?:number;commission?:number};
   listing:string; title:string; city:string; status:string; tenant?:string;
   client?:{ _id:string; company:string; name:string; email:string; phone:string; assignedConsultant?:string };
   linked?:boolean; contacted?:boolean; consultant?:string; slots:Slot[];
@@ -152,10 +152,18 @@ export default function Enquiries() {
           <summary>Commission invoice · {balance(row)>0?received(row)>0?"Part paid":"Unpaid":"Paid"}</summary>
           <p>Ricozz · RC-{row.progress._id} · {formatter.format(new Date(row.progress.closed))} IST</p>
           <p>Commission ₹{row.progress.commission} · Received ₹{received(row)} · Balance ₹{balance(row)}</p>
+          {row.progress.billTo&&<p>Payer · {row.progress.billTo} · Due {row.progress.collectionDue}</p>}
+          {balance(row)>0&&<form key={"due"+row.progress.__v} onSubmit={e=>{
+            e.preventDefault();void save("collection",{...enquiry,version:row.progress?.__v,...Object.fromEntries(new FormData(e.currentTarget))},"Collection details saved.");
+          }}>
+            <label>Agreed commission payer<input required minLength={2} maxLength={150} name="billTo" defaultValue={row.progress.billTo}/></label>
+            <label>Payment due<input required type="date" name="collectionDue" defaultValue={row.progress.collectionDue}/></label>
+            <button disabled={busy}>Save collection details</button>
+          </form>}
           {row.progress.payments?.map(p=><p key={p.reference}>{formatter.format(new Date(p.at))} · {p.reference} · ₹{p.amount}</p>)}
           <button onClick={()=>{
             const file=new Blob([["Ricozz · Commission statement (not a tax invoice)","RC-"+row.progress?._id,row.title,
-              row.client?.company,row.progress?.closed,"Commission INR "+row.progress?.commission,
+              row.progress?.billTo||row.client?.company,row.progress?.closed,"Due "+(row.progress?.collectionDue||"to agree"),"Commission INR "+row.progress?.commission,
               ...row.progress?.payments?.map(p=>p.at+" "+p.reference+" INR "+p.amount)??[],
               "Balance INR "+balance(row)].join("\n")],{type:"text/plain"});
             const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download="RC-"+row.progress?._id+".txt";a.click();

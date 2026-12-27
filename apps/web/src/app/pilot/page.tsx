@@ -6,10 +6,10 @@ import {dashboardPath} from "@/lib/dashboard";
 import {apiFetch} from "@/lib/api";
 import css from "./pilot.module.css";
 
-type Entry={_id:string;__v:number;state:string;role:string;name:string;company:string;email:string;phone:string;city:string;
+type Entry={availableFrom?:string;campaign?:string;request?:{locality:string;minArea:number;maxRent:number;visit:string};matches?:{id:string;title:string;area:number;rent:number;next?:string}[];_id:string;__v:number;state:string;role:string;name:string;company:string;email:string;phone:string;city:string;
   office?:{title:string;area:number;rent:number;locality:string};review?:string;expires?:string;properties:{title:string;status:string}[]};
 type Note={_id:string;__v:number;topic:string;rating:number;comment:string;contactEmail?:string;pilot:boolean;contact:boolean;state:string;updatedAt:string};
-type Board={applications:Entry[];feedback:Note[]};
+type Board={launch?:{verified:number;open:number;booked:number};applications:Entry[];feedback:Note[]};
 const topics=["Overall","Search","Enquiry","Negotiation","Visit"];
 const market=process.env.NEXT_PUBLIC_MARKETPLACE==="true";
 async function call(path:string,body?:object){
@@ -32,7 +32,12 @@ export default function Pilot(){
   const [filter,select]=useState("All");
   const [topic,choose]=useState("Overall");
   const [tab,view]=useState("Applications");
-  useEffect(()=>{landlord(new URLSearchParams(location.search).get("role")==="landlord")},[]);
+  const [campaign,track]=useState("");
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search);
+    landlord(params.get("role")==="landlord");
+    if(location.pathname.startsWith("/pune"))track(["corporate","leasing","referral"].includes(params.get("via")||"")?params.get("via")!:"pune");
+  },[]);
   useEffect(()=>{
     if(!ready||(!admin&&!customer))return;
     let active=true;
@@ -47,9 +52,11 @@ export default function Pilot(){
   function apply(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const fields=Object.fromEntries(new FormData(e.currentTarget));
-    const {title,locality,area,rent,...person}=fields;
+    const {title,locality,area,rent,minArea,maxRent,visit,availableFrom,...person}=fields;
     void run(async()=>{
-      await call("apply",{...person,consent:person.consent==="on",role:owner?"Landlord":"Tenant",
+      await call("apply",{...person,...(campaign?{campaign}:{}),
+        ...(owner&&availableFrom?{availableFrom}:{}),
+        ...(!owner&&campaign?{request:{locality,minArea:Number(minArea),maxRent:Number(maxRent),visit}}:{}),consent:person.consent==="on",role:owner?"Landlord":"Tenant",
         ...(owner?{authority:person.authority==="on",office:{title,locality,area:Number(area),rent:Number(rent)}}:{})});
       done(true);
     });
@@ -77,19 +84,26 @@ export default function Pilot(){
   return <main className={css.page}>
     <header><strong>RICOZZ</strong><Link href={user?dashboardPath(user.role):market?"/offices":"/login"}>{user?"Dashboard":"Sign in"} ↗</Link></header>
     <small>OFFICE RENTALS · PILOT</small>
-    <h1>{admin?"Pilot operations":customer?"Tell us about your experience":user?"List your office":"Join the pilot"}</h1>
+    <h1>{admin?"Pilot operations":customer?"Tell us about your experience":user?"List your office":campaign?(owner?"List an office in Pune":"Plan your Pune office visit"):"Join the pilot"}</h1>
     {message&&<p role="status" className={css.notice}>{message}</p>}
     {!user&&(sent?<article><h2>Request received</h2><p>Ricozz reviews new requests before issuing invitations. Watch your work email for a private link. If you already applied, your original details remain on file.</p></article>:<>
-      <p>Apply for an invitation. No workspace or email code is needed to request access.</p>
+      {campaign?<p>{owner?"Share current rent and availability. Our team checks your authority and the property before publication.":"Tell us your budget and preferred visit window. We’ll check verified offices and available slots. This is a request, not a booking."}</p>:<p>Apply for an invitation. No workspace or email code is needed to request access.</p>}
       <nav><button aria-pressed={!owner} onClick={()=>landlord(false)}>Find an office</button>
         <button aria-pressed={owner} onClick={()=>landlord(true)}>List my office</button></nav>
-      <form onSubmit={apply}>
+      <form key={campaign} onSubmit={apply}>
         <label>Full name<input required name="name" autoComplete="name" minLength={2} maxLength={100}/></label>
         <label>Work email<input required name="email" type="email" maxLength={254}/></label>
         <label>Phone with country code<input required name="phone" type="tel" placeholder="+91…" pattern="[+]?[0-9]{8,15}"/></label>
         <label>Company<input required name="company" minLength={2} maxLength={150}/></label>
-        <label>{owner?"Office city":"Preferred city"}<input required name="city" minLength={2} maxLength={80}/></label>
+        <label>{owner?"Office city":"Preferred city"}<input required name="city" defaultValue={campaign?"Pune":""} readOnly={!!campaign} minLength={2} maxLength={80}/></label>
+        {campaign&&!owner&&<>
+          <label>Preferred locality<input name="locality" required minLength={2} maxLength={100} placeholder="Baner or Any"/></label>
+          <label>Minimum area (sq ft)<input name="minArea" required type="number" min={1} max={100000000}/></label>
+          <label>Maximum monthly rent (₹)<input name="maxRent" required type="number" min={1} max={10000000000}/></label>
+          <label>Visit preference (IST)<select name="visit">{["Shortlist only","Weekday morning","Weekday afternoon","Flexible visit"].map(v=><option key={v}>{v}</option>)}</select></label>
+        </>}
         {owner&&<>
+          {campaign&&<label>Available from<input required type="date" name="availableFrom"/></label>}
           <label>Office and unit name<input required name="title" minLength={2} maxLength={100}/></label>
           <label>Locality<input required name="locality" minLength={2} maxLength={100}/></label>
           <label>Area (sq ft)<input type="number" name="area" required min={1} max={100000000}/></label>
@@ -98,7 +112,7 @@ export default function Pilot(){
         </>}
         <label className={css.wide}><input type="checkbox" required name="consent"/> I agree to the <Link href="/terms" target="_blank">terms</Link> and allow Ricozz to review my details and contact me about this pilot under the <Link href="/privacy" target="_blank">privacy policy</Link>.</label>
         {owner&&<p className={css.wide}>After your invitation, sign in to submit your company registration for review. Once approved, review your office draft, add photos and request in-person checks. Please do not upload real identity documents.</p>}
-        <button disabled={busy}>Request invitation</button>
+        <button disabled={busy}>{campaign?(owner?"Submit office for review":"Send office requirement"):"Request invitation"}</button>
       </form>
     </>)}
     {customer&&<>
@@ -121,6 +135,20 @@ export default function Pilot(){
     </>}
     {user&&!customer&&!admin&&<p>Use your <Link href={dashboardPath(user.role)}>dashboard</Link> to continue onboarding.</p>}
     {admin&&<>
+      {board.launch&&<article><h2>Pune launch</h2>
+        <div className={css.stats}>
+          <span>Verified offices<b>{board.launch.verified} / 10</b></span>
+          <span>Visit requests<b>{applications.filter(a=>a.request&&a.request.visit!=="Shortlist only"&&a.state!=="Declined").length}</b></span>
+          <span>Open slots<b>{board.launch.open}</b></span>
+          <span>Upcoming visits<b>{board.launch.booked}</b></span>
+        </div>
+        <p>Only approved Pune offices with current identity and ownership checks count toward the target. Requests do not reserve slots.</p>
+        <nav>{["leasing","corporate","referral"].map(v=><button key={v} onClick={()=>void run(async()=>{
+          await navigator.clipboard.writeText("https://ricozz-offices.vercel.app/pune?via="+v+(v==="leasing"?"&role=landlord":""));
+          say("Application link copied.");
+        })}>Copy {v} link</button>)}</nav>
+        <Link href="/enquiries">Schedule visits & collect commission →</Link>
+      </article>}
       {invite&&<article aria-label="Invitation"><strong>Private link for {invite.email}</strong>
         <p>Send only to this verified address. Valid once for 24 hours. No email has been sent.</p>
         <input readOnly aria-label="Private invitation" value={invite.url} onFocus={e=>e.target.select()}/>
@@ -142,6 +170,10 @@ export default function Pilot(){
         {applications.filter(a=>filter==="All"||filter===a.state).map(a=><article key={a._id}>
           <small>{a.role==="Tenant"?"CUSTOMER":"LANDLORD"} · {a.state}</small><h2>{a.company} · {a.city}</h2>
           <p>{a.name} · {a.email} · {a.phone}</p>
+          {a.campaign&&<p>Source · {a.campaign} {a.availableFrom&&" · Available from "+a.availableFrom}</p>}
+          {a.request&&<><p>{a.request.locality} · {a.request.minArea} sq ft minimum · ₹{a.request.maxRent.toLocaleString("en-IN")}/mo ceiling · {a.request.visit}</p>
+            {!a.matches?.length&&<p>No verified office matches yet.</p>}
+            {a.matches?.map(m=><p key={m.id}><Link href={"/listings/"+m.id}>{m.title}</Link> · {m.area} sq ft · ₹{m.rent.toLocaleString("en-IN")} · {m.next?"Next opening "+new Date(m.next).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"Awaiting landlord slots"}</p>)}</>}
           {a.office&&<p>{a.office.title} · {a.office.locality} · {a.office.area} sq ft · ₹{a.office.rent.toLocaleString("en-IN")}/month</p>}
           {a.state==="Joined"&&a.role==="Landlord"&&<p>Company review · {a.review||"Not submitted"}</p>}
           {a.properties.map((l,i)=><p key={i}>{l.title} · {l.status}</p>)}

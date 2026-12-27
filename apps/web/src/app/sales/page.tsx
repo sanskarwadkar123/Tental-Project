@@ -13,7 +13,7 @@ type Need={city:string;locality:string;minArea:number;maxArea:number;maxRent:num
 type Lead={blocked?:boolean;outreach?:{action:string;at:string;target:string;body:string;channel:string}[];_id:string;__v:number;kind:string;company:string;city:string;locality:string;site:string;contact:string;source:string;evidence:string;
   stage:string;assigned?:string;notes?:string;due?:string;need?:Need;history:{at:string;stage:string;note:string}[]};
 type Office={description?:string;furnishing?:string;photos?:{_id:string}[];_id:string;title:string;city:string;locality?:string;area:number;rent:number};
-type Deal={closed:string;commission:number;payments:{at:string;amount:number}[]};
+type Deal={_id:string;billTo?:string;collectionDue?:string;closed:string;commission:number;payments:{at:string;amount:number}[]};
 type Board={channels?:Record<string,boolean>;documents?:Commercial[];reviews?:Review[];brokers?:{_id:string;account?:string;__v:number;name:string;contact:string}[];referrals?:{_id:string;broker:string;lead:string;fee:number;paidAt?:string;reference?:string}[];leads:Lead[];team:{_id:string;name:string}[];inventory:Office[];revenue?:Deal[];
   requirements:{_id:string;title:string;preferredLocation:string;minimumArea:number;maximumArea:number;maximumBudget:number;minimumBudget:number}[]};
 const money=(v:number)=>"₹"+v.toLocaleString("en-IN");
@@ -85,6 +85,9 @@ function Revenue({deals}:{deals:Deal[]}){
     <span>Received<b>{money(received)}</b></span><span>Outstanding<b>{money(earned-received)}</b></span></div>
     <article>{!periods.size&&<p>No closed deals recorded.</p>}
     {[...periods].sort(([a],[b])=>b.localeCompare(a)).map(([m,v])=><p key={m}><strong>{m}</strong> · Booked {money(v.earned)} · Received {money(v.received)}</p>)}
+    <h2>Collections</h2>
+    {deals.filter(d=>d.commission>d.payments.reduce((n,p)=>n+p.amount,0)).sort((a,b)=>(a.collectionDue||"").localeCompare(b.collectionDue||"")).map(d=>
+      <p key={d._id}><b>{d.billTo||"Payer to confirm"}</b> · RC-{d._id} · {money(d.commission-d.payments.reduce((n,p)=>n+p.amount,0))} · <span className={d.collectionDue&&d.collectionDue<day(new Date())?css.late:""}>{d.collectionDue?(d.collectionDue<day(new Date())?"Overdue · ":"Due · ")+d.collectionDue:"Set due date"}</span></p>)}
     <Link href="/enquiries">Record deals and receipts →</Link></article></>
 }
 

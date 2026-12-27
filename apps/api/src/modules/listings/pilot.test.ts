@@ -238,12 +238,17 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await consultant("POST",board+"/progress",close,403);
   await admin("POST",board+"/progress",close);
   await admin("POST",board+"/progress",close,409);
-  const receipt={tenant,listing:id,amount:1200,version:1,reference:"TEST-1"};
+  const bill={tenant,listing:id,version:1,billTo:"Pilot company",collectionDue:"2027-03-01"};
+  await consultant("POST",board+"/collection",bill,403);
+  await admin("POST",board+"/collection",bill);
+  await admin("POST",board+"/collection",bill,409);
+  assert.equal((await admin("GET","sales")).revenue[0].billTo,bill.billTo);
+  const receipt={tenant,listing:id,amount:1200,version:2,reference:"TEST-1"};
   await consultant("POST",board+"/payment",receipt,403);
   await admin("POST",board+"/payment",receipt);
-  await admin("POST",board+"/payment",{...receipt,version:2,amount:100},409);
-  await admin("POST",board+"/payment",{...receipt,version:2,reference:"TEST-2"},409);
-  await admin("POST",board+"/payment",{...receipt,version:2,reference:"TEST-2",amount:800});
+  await admin("POST",board+"/payment",{...receipt,version:3,amount:100},409);
+  await admin("POST",board+"/payment",{...receipt,version:3,reference:"TEST-2"},409);
+  await admin("POST",board+"/payment",{...receipt,version:3,reference:"TEST-2",amount:800});
   assert.equal((await consultant("GET","sales")).revenue,undefined);
   assert.equal((await admin("GET","sales")).revenue[0].payments.length,2);
   assert.ok(!JSON.stringify(await consultant("GET",board)).includes("commission"));
@@ -363,7 +368,8 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
 
   process.env.CUSTOMER_WORKSPACE_ID="000000000000000000000001";
   const contact={name:"Pilot User",email:"pilot-user@example.org",phone:"9876543210",company:"Example",city:"Pune",consent:true};
-  const application={...contact,role:"Tenant"};
+  const application={...contact,role:"Tenant",campaign:"corporate",request:{locality:"Any",minArea:500,maxRent:65000,visit:"Flexible visit"}};
+  await guest("POST","pilot/apply",{...application,request:{...application.request,minArea:-1}},400);
   await guest("POST","pilot/apply",{...application,consent:false},400);
   await guest("POST","pilot/apply",application,202);
   await guest("POST","pilot/apply",application,202);
@@ -374,6 +380,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await external("GET","pilot/manage")).applications.length,0);
   const queue=(await admin("GET","pilot/manage")).applications;
   assert.equal(queue.length,2);
+  assert.equal(queue.find((x:{role:string})=>x.role==="Tenant").request.maxRent,65000);
   for(const row of queue){
     const action={id:row._id,version:0,action:"Invite",checked:true};
     await external("POST","pilot/decision",action,409);

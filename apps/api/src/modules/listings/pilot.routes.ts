@@ -2,6 +2,8 @@ import {Router,type RequestHandler} from "express";
 import mongoose from "mongoose";
 import {randomBytes,createHash} from "node:crypto";
 import {z} from "zod";
+import {Slot} from "./slot.model";
+import {approvedSubjects,proofKeys} from "./proof";
 import {Application,Feedback} from "./pilot.model";
 import {Listing} from "./listing.model";
 import User from "../users/user.model";
@@ -15,11 +17,11 @@ const router=Router();
 const admin=requireRoles("Admin","Super Admin");
 const id=z.string().regex(/^[0-9a-f]{24}$/);
 const line=(max:number)=>z.string().trim().min(2).max(max).regex(/^[^\r\n]+$/);
-const base=z.object({name:line(100),company:line(150),city:line(80),
+const base=z.object({campaign:z.enum(["pune","leasing","corporate","referral"]).optional(),name:line(100),company:line(150),city:line(80),
   email:z.string().trim().email().max(254).toLowerCase(),phone:z.string().trim().regex(/^\+?[0-9]{8,15}$/),consent:z.literal(true)});
 const application=z.discriminatedUnion("role",[
-  base.extend({role:z.literal("Tenant")}).strict(),
-  base.extend({role:z.literal("Landlord"),authority:z.literal(true),office:z.object({
+  base.extend({role:z.literal("Tenant"),request:z.object({locality:line(100),minArea:z.number().int().positive().max(1e8),maxRent:z.number().int().positive().max(1e10),visit:z.enum(["Shortlist only","Weekday morning","Weekday afternoon","Flexible visit"])}).strict().optional()}).strict(),
+  base.extend({role:z.literal("Landlord"),availableFrom:z.string().date().optional(),authority:z.literal(true),office:z.object({
     title:line(100),locality:line(100),area:z.number().int().positive().max(100000000),
     rent:z.number().int().positive().max(10000000000)
   }).strict()}).strict()
@@ -53,11 +55,24 @@ router.get("/manage",admin,safe(async(_req,res)=>{
   const users=await User.find({$or:[{pilotApplication:{$in:applications.map(a=>a._id)}},
     {_id:{$in:feedback.filter(f=>f.contact).map(f=>f.author)}}]}).select("name email +pilotApplication +companyReview").lean();
   const offices=await Listing.find({owner:{$in:users.filter(u=>u.pilotApplication).map(u=>u._id)}}).select("owner status title").lean();
+  const inventory=await Listing.find({city:/^pune$/i,status:"Approved",title:{$not:/^demo office$/i}}).select("title city area pin rent locality owner").lean();
+  const keyed=inventory.map(o=>({o,keys:Object.values(proofKeys(o,String(o._id)))}));
+  const proofs=await approvedSubjects(keyed.flatMap(r=>r.keys));
+  const active=keyed.filter(r=>r.keys.every(k=>proofs.has(k))).map(r=>r.o);
+  const slots=await Slot.find({listing:{$in:active.map(o=>o._id)},state:{$in:["Open","Scheduled"]},start:{$gt:new Date()}}).sort({start:1}).select("listing state start").lean();
+  const open=new Map<string,Date>();
+  for(const s of slots)if(s.state==="Open"&&!open.has(String(s.listing)))open.set(String(s.listing),s.start);
   const people=new Map(users.map(u=>[String(u._id),u]));
   const joined=new Map(users.map(u=>[String(u.pilotApplication),u]));
-  res.json({applications:applications.map(a=>{
+  res.json({launch:{verified:active.length,open:slots.filter(s=>s.state==="Open").length,booked:slots.filter(s=>s.state==="Scheduled").length},
+    applications:applications.map(a=>{
+    const need=a.request;
+    const matches=need&&a.city?.toLowerCase()==="pune"?active.filter(o=>o.area>=need.minArea!&&o.rent<=need.maxRent!&&
+      (need.locality?.toLowerCase()==="any"||o.locality?.toLowerCase()===need.locality?.toLowerCase()))
+      .sort((a,b)=>Number(open.has(String(b._id)))-Number(open.has(String(a._id)))||a.rent-b.rent).slice(0,5)
+      .map(o=>({id:o._id,title:o.title,rent:o.rent,area:o.area,next:open.get(String(o._id))})):[];
     const u=joined.get(String(a._id));
-    return {...a,state:u?"Joined":a.state==="Invited"&&a.expires&&a.expires<=new Date()?"Expired":a.state,
+    return {...a,matches,state:u?"Joined":a.state==="Invited"&&a.expires&&a.expires<=new Date()?"Expired":a.state,
       review:u?.companyReview?.state,properties:u?offices.filter(l=>String(l.owner)===String(u._id)).map(l=>({title:l.title,status:l.status})):[]};
   }),feedback:feedback.map(({author,participant,contact,...f})=>({...f,pilot:!!participant,
     contactEmail:contact?people.get(String(author))?.email:undefined}))});
