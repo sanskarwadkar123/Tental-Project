@@ -60,6 +60,9 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const listingInput={title:"Office",city:"Pune",area:800,rent:42000};
   await owner("POST","listings",{...listingInput,pin:{lat:91,lng:73}},400);
   await owner("POST","listings",{...listingInput,pin:{lat:18}},400);
+  await owner("POST","listings",listingInput,400);
+  await owner("POST","listings",{...listingInput,pin:null},400);
+  await owner("POST","listings",{...listingInput,pin:{lat:0,lng:0}},400);
   const pin={lat:18.49975,lng:73.85746};
   const { id } = await owner("POST", "listings", {...listingInput,pin}, 201);
   assert.deepEqual((await owner("GET","listings/"+id)).data.pin,pin);
@@ -288,7 +291,9 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await consultant("POST",board+"/book",{slot:nextSlot,tenant});
   await client("POST",board+"/update",{slot:nextSlot,action:"cancel"});
   assert.equal((await owner("GET",board)).data[0].slots[1].state,"Cancelled");
-  const changes = { title: "Studio", city: "Mumbai", area: 1200, rent: 80000, version: 1 };
+  const changes = { pin:{lat:19.07,lng:72.87}, title: "Studio", city: "Mumbai", area: 1200, rent: 80000, version: 1 };
+  await owner("PUT",path,{...changes,pin:null},400);
+  await owner("PUT",path,{...changes,pin:undefined},400);
   await second("PUT", path, changes, 409);
   await second("POST", path+"/withdraw", { version: 1 }, 409);
   await client("PUT", path, changes, 403);
@@ -328,7 +333,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await owner()).data[0].status, "Withdrawn");
   assert.equal((await admin()).data[0].enquiries.length, 1);
 
-  const gallery = await owner("POST", "listings", { title: "Suite", city: "Pune", area: 900, rent: 45000,
+  const gallery = await owner("POST", "listings", { pin,title: "Suite", city: "Pune", area: 900, rent: 45000,
     locality: "Baner", furnishing: "Furnished", description: "Corner office" }, 201);
   const item = "listings/"+gallery.id;
   const png = await sharp({create:{width:900,height:600,channels:3,background:"red"}}).png().toBuffer();
@@ -370,7 +375,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await client("GET",item,undefined,404);
   await owner("POST",item+"/withdraw",{version:6,status:"Leased"});
   assert.equal((await owner("GET",item)).data.status,"Leased");
-  await owner("PUT",item,{...listingInput,version:7});
+  await owner("PUT",item,{...listingInput,pin,version:7});
   assert.equal((await owner("GET",item)).data.status,"Pending");
 
   process.env.CUSTOMER_WORKSPACE_ID="000000000000000000000001";
@@ -381,7 +386,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await guest("POST","pilot/apply",application,202);
   await guest("POST","pilot/apply",application,202);
   await guest("POST","pilot/apply",{...contact,email:"pilot-owner@example.org",role:"Landlord",authority:true,
-    office:{title:"Pilot Arcade",locality:"Baner",area:900,rent:32000}},202);
+    office:{pin,title:"Pilot Arcade",locality:"Baner",area:900,rent:32000}},202);
   await client("GET","pilot/manage",undefined,403);
   await owner("POST","pilot/feedback",{},403);
   assert.equal((await external("GET","pilot/manage")).applications.length,0);
@@ -411,6 +416,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
       assert.equal((await participant("GET","pilot/feedback")).data[0].state,"Resolved");
     }else{
       await participant("GET","listings",undefined,403);
+      assert.deepEqual((await participant("GET","pilot/office")).data.pin,pin);
       assert.equal((await participant("GET","pilot/office")).data.title,"Pilot Arcade");
     }
   }

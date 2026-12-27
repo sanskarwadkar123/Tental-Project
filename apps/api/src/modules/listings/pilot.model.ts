@@ -4,7 +4,7 @@ const oid=Schema.Types.ObjectId;
 const application=new Schema({
   name:{type:String,required:true},email:{type:String,required:true},phone:String,
   company:String,city:String,role:{type:String,enum:["Tenant","Landlord"],required:true},
-  office:{title:String,locality:String,area:Number,rent:Number},
+  office:{pin:{type:new Schema({lat:Number,lng:Number},{_id:false}),default:undefined},title:String,locality:String,area:Number,rent:Number},
   campaign:String,availableFrom:String,
   request:{type:new Schema({locality:String,minArea:Number,maxRent:Number,visit:String},{_id:false}),default:undefined},
   consentAt:Date,reviewedBy:oid,reviewedAt:Date,invite:oid,expires:Date,

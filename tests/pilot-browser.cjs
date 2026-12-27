@@ -188,6 +188,9 @@ async function run(){
     const values={name:"Sample Owner",email:"pilot-owner@example.test",company:"Sample Offices",phone:"+919123456789",
       title:"Pilot building",locality:"Baner",rent:"56000",area:"900"};
     for(const [k,v] of Object.entries(values))await applicant.fill("[name="+k+"]",v);
+    assert.equal(await applicant.locator("[name=lat]").evaluate(el=>el.validity.valueMissing),true);
+    await applicant.fill("[name=lat]","18.49975");
+    await applicant.fill("[name=lng]","73.85746");
     await applicant.check("[name=authority]");
     await applicant.check("[name=consent]");
     await check(applicant,"pilot-apply");
@@ -220,6 +223,8 @@ async function run(){
     await text(admin,"Decision saved for Sample Offices");
     await applicant.goto(base+"/landlord/dashboard");
     await click(applicant,"Review office draft");
+    assert.equal(await applicant.inputValue("[name=lat]"),"18.49975");
+    assert.equal(await applicant.inputValue("[name=lng]"),"73.85746");
     assert.equal(await applicant.inputValue("[name=title]"),values.title);
     await click(applicant,"Submit for review");
     await text(applicant,"Submitted for review.");
@@ -427,14 +432,22 @@ async function run(){
     assert.equal(await p.locator("article").count(),1);
     await p.getByLabel("Search properties").fill("");
     await click(p,"Map search");
-    await p.locator(".leaflet-marker-icon[title=Pune]").click();
+    assert.equal(await p.locator(".leaflet-marker-icon[title=Pune]").count(),0);
+    await p.getByLabel("Map city").selectOption("Pune");
     await p.getByLabel("Locality",{exact:true}).selectOption("Baner");
     await text(p,"Market Tower");
     assert.equal(await p.locator("article").count(),1);
+    const locate=p.getByRole("button",{name:"Use my location",exact:true});
+    if(await locate.count())await locate.last().click();
+    await p.getByRole("button",{name:"Clear my location",exact:true}).last().waitFor();
     await check(p,"map");
     await p.locator('.leaflet-marker-icon[title="Market Tower"]').click();
-    await p.locator(".leaflet-popup-content a").click();
+    await p.locator(".leaflet-popup-content").getByText(/Swargate/).first().waitFor();
+    await p.locator(".leaflet-popup-content").getByText(/0 m from you/).waitFor();
+    await p.locator('.leaflet-popup-content a[href^="/listings/"]').click();
     await p.getByText(/Swargate · Pune Metro/).first().waitFor();
+    await click(p,"Use my location");
+    await p.getByText(/0 m from you/).first().waitFor();
     assert.match(await p.getByText("Walking route ↗").first().getAttribute("href"),/travelmode=walking/);
     const fakeDevice={endpoint:"https://fcm.googleapis.com/fcm/send/QA",keys:{
       auth:randomBytes(16).toString("base64url"),p256dh:apiRequire("web-push").generateVAPIDKeys().publicKey}};

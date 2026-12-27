@@ -12,7 +12,7 @@ import { request, type Listing } from "./data";
 import { CustomerNav, Skyline, Gallery } from "./storefront";
 import store from "./storefront.module.css";
 import {km,distance,nearby,route,type Pin} from "./geo";
-import {PinEditor} from "./location";
+import {Locate,PinEditor} from "./location";
 import Shop from "./shop";
 import Photo from "./photo";
 
@@ -26,11 +26,11 @@ export default function Listings() {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [origin,setOrigin]=useState<Pin|null>(null);
-  const [gps,setGps]=useState("");
+
   const [editCity,setEditCity]=useState("");
-  const [draft,setDraft]=useState<Pick<Listing,"title"|"area"|"rent"|"locality">>();
+  const [draft,setDraft]=useState<Pick<Listing,"title"|"area"|"rent"|"locality"|"pin">>();
   const owner = user?.role === "Landlord";
-  const [application,setApplication]=useState<{title:string;area:number;rent:number;city:string;locality:string}>();
+  const [application,setApplication]=useState<{title:string;area:number;rent:number;city:string;locality:string;pin?:Pin}>();
   useEffect(()=>{
     if(!owner||!user?.marketplace||user.reviewState!=="Approved")return;
     let active=true;
@@ -105,6 +105,10 @@ export default function Listings() {
   }
 
   if (!user || !(admin || owner || client)) return <p>Checking access…</p>;
+  function updateOrigin(pin:Pin|null){
+    setOrigin(pin);
+    if(!pin)setFilters(f=>({...f,radius:""}));
+  }
   const editing = editor === "new" ? null : editor;
   const tabs = client ? ["All", "Saved", "Enquired", "Uncontacted"]
     : ["All", "Pending", "Approved", "Rejected", "Paused", "Leased", "Withdrawn", ...(admin ? ["With enquiries"] : [])];
@@ -163,9 +167,10 @@ export default function Listings() {
       </div>
       <h2>{row.title}</h2>
       <p>{row.area.toLocaleString("en-IN")} sq ft · ₹{row.rent.toLocaleString("en-IN")} / month</p>
+      {!row.pin&&<p>{owner?"Edit this listing to add the required entrance pin.":"Exact location pending landlord confirmation."}</p>}
       {row.pin&&<div className={styles.commute}>
         <a href={route(row.pin)} target="_blank" rel="noreferrer">Directions ↗</a>
-        {origin&&<span> · {distance(km(origin,row.pin))} away</span>}
+        {origin&&<span> · {distance(km(origin,row.pin))} from you · straight line</span>}
         {nearby(row.pin).slice(0,1).map(s=><div key={s.name}>{s.name} metro · {distance(s.distance)} straight line</div>)}
       </div>}
       <Link className={styles.detailLink} href={"/listings/"+row._id}>{owner && row.status !== "Withdrawn" ? "Details & manage photos" : "View details"} · {row.photos?.length || 0} {row.photos?.length === 1 ? "photo" : "photos"} <ArrowUpRight size={14}/></Link>
@@ -310,7 +315,7 @@ export default function Listings() {
       <label>Locality<input name="locality" defaultValue={editing?.locality??draft?.locality} maxLength={100}/></label>
       <label>Furnishing<select name="furnishing" defaultValue={editing?.furnishing || ""}><option value="">Unspecified</option>{furnishings.map(item => <option key={item}>{item}</option>)}</select></label>
       <label className={styles.wide}>Description<textarea name="description" maxLength={1500} defaultValue={editing?.description} placeholder="Layout, amenities and transport links. Omit private contact details."/></label>
-      <PinEditor city={editCity} initial={editing?.pin}/>
+      <PinEditor city={editCity} initial={editing?.pin??draft?.pin}/>
       <p>After saving, open the property details to add photos.</p>
       <footer><button disabled={busy}>{editing ? "Save and resubmit" : "Submit for review"}</button>
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditor(null)}>Cancel</button></footer>
@@ -336,15 +341,8 @@ export default function Listings() {
           <label>Distance from me<select aria-label="Distance from me" disabled={!origin} value={filters.radius} onChange={e=>setFilters({...filters,radius:e.target.value})}>
             <option value="">Any distance</option>{[1,2,5,10,20,50].map(v=><option key={v} value={v}>Within {v} km</option>)}
           </select></label>
-          <button type="button" onClick={()=>{
-            if(origin){setOrigin(null);setFilters({...filters,radius:""});setGps("");return;}
-            if(!navigator.geolocation){setGps("Location is unavailable.");return;}
-            setGps("Getting location…");
-            navigator.geolocation.getCurrentPosition(({coords})=>{
-              setOrigin({lat:coords.latitude,lng:coords.longitude});setGps("Location active on this page.");
-            },()=>setGps("Location permission unavailable. Metro filters still work."),{timeout:12000});
-          }}>{origin?"Clear my location":"Use my location"}</button>
-          <p className={styles.wide}>{gps} Straight-line distances only. Distance filters exclude offices without pins. Metro data © <a href="https://bharatlas.com/view/urban_rail_stations">OpenStreetMap via Bharatlas</a> (ODbL).</p>
+          <Locate origin={origin} onChange={updateOrigin}/>
+          <p className={styles.wide}>Straight-line distances only. Distance filters exclude offices without pins. Metro data © <a href="https://bharatlas.com/view/urban_rail_stations">OpenStreetMap via Bharatlas</a> (ODbL).</p>
         </>}
         <label>Sort by<select value={filters.sort} onChange={e=>setFilters({...filters,sort:e.target.value})}>{["Newest","Lowest rent","Highest rent","Largest area","Lowest rent per sq ft"].map(item=><option key={item}>{item}</option>)}</select></label>
         <label><input type="checkbox" checked={filters.photos} onChange={e=>setFilters({...filters,photos:e.target.checked})}/> With photos only</label>
@@ -359,7 +357,7 @@ export default function Listings() {
       setSearch("");setFilters(initial);setFilter("All");setBrowseVersion(n=>n+1);
     }}>Clear search and filters</button>}
     {!busy && !visible.length && <p>{!rows.length && owner ? "Add your first property to submit it for review." : "No properties match this view."}</p>}
-    {market && client ? <Shop browseVersion={browseVersion} key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
+    {market && client ? <Shop origin={origin} onOrigin={updateOrigin} browseVersion={browseVersion} key={user.id} account={user.id} rows={rows} visible={visible} card={card}/> :
       <section>{visible.map(x=>card(x))}</section>}
   </main>;
 }

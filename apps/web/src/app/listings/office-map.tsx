@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import cities from "./cities.json";
+import {nearby,distance,km,route,type Pin} from "./geo";
 import css from "./shop.module.css";
 
 const index=new Map(Object.entries(cities));
@@ -10,11 +11,9 @@ export function point(city:string){
   return index.get(aliases.get(key)||key) as [number,number]|undefined;
 }
 
-export default function OfficeMap({counts,select,pins}:{counts:string;pins:string;select:(city:string)=>void}){
+export default function OfficeMap({pins,origin}:{pins:string;origin:Pin|null}){
   const ref=useRef<HTMLDivElement>(null);
   const [failed,setFailed]=useState(false);
-  const places:[string,number][]=JSON.parse(counts);
-  const missing=places.filter(([city])=>!point(city));
   useEffect(()=>{
     let disposed=false;
     let cleanup=()=>{};
@@ -27,15 +26,6 @@ export default function OfficeMap({counts,select,pins}:{counts:string;pins:strin
         attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:18
       }).on("tileerror",()=>{if(!disposed)setFailed(true);}).addTo(map);
       const bounds=L.latLngBounds([]);
-      for(const [city,count] of JSON.parse(counts) as [string,number][]){
-        const pos=point(city);
-        if(!pos)continue;
-        bounds.extend(pos);
-        const label=document.createElement("div");
-        label.textContent=city+" · "+count;
-        L.marker(pos,{title:city,icon:L.divIcon({className:css.pin,html:label,iconSize:[110,34],iconAnchor:[55,54]})})
-          .addTo(map).on("click",()=>select(city));
-      }
       type Office={id:string;title:string;lat:number;lng:number};
       const buildings=new Map<string,Office[]>();
       for(const office of JSON.parse(pins) as Office[]){
@@ -47,6 +37,23 @@ export default function OfficeMap({counts,select,pins}:{counts:string;pins:strin
         const pos:[number,number]=[office.lat,office.lng];
         bounds.extend(pos);
         const popup=document.createElement("div");
+        const summary=document.createElement("div");
+        summary.textContent=office.lat+", "+office.lng+(origin?" · "+distance(km(office,origin))+" from you":"");
+        popup.append(summary);
+        const stations=nearby(office);
+        const metro=document.createElement("div");
+        metro.textContent=stations.length?"Nearby metro · straight line":"No mapped metro within 10 km";
+        popup.append(metro);
+        for(const station of stations){
+          const walk=document.createElement("a");
+          walk.href=route(station,office);walk.target="_blank";walk.rel="noopener noreferrer";
+          walk.textContent=station.name+" · "+distance(station.distance)+" ↗";
+          popup.append(walk,document.createElement("br"));
+        }
+        const directions=document.createElement("a");
+        directions.href=route(office);directions.target="_blank";directions.rel="noopener noreferrer";
+        directions.textContent="Directions ↗";
+        popup.append(directions,document.createElement("hr"));
         for(const item of group){
           const link=document.createElement("a");
           link.href="/listings/"+item.id;
@@ -59,7 +66,7 @@ export default function OfficeMap({counts,select,pins}:{counts:string;pins:strin
       const fit=()=>{
         if(disposed)return;
         map.invalidateSize({animate:false});
-        if(bounds.isValid())map.fitBounds(bounds,{padding:[65,62],maxZoom:pins==="[]"?11:17,animate:false});
+        if(bounds.isValid())map.fitBounds(bounds,{padding:[65,62],maxZoom:17,animate:false});
         else map.setView([21,79],4);
       };
       fit();
@@ -68,11 +75,10 @@ export default function OfficeMap({counts,select,pins}:{counts:string;pins:strin
       cleanup=()=>{observer.disconnect();map.remove();};
     }).catch(()=>{if(!disposed)setFailed(true);});
     return ()=>{disposed=true;cleanup();};
-  },[counts,select,pins]);
+  },[pins,origin]);
   return <>
-    <div className={css.map} ref={ref} aria-label="Offices by city"/>
-    <small>Approximate city centres · <a href="https://www.geonames.org/">GeoNames</a> via all-the-cities, rounded coordinates · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
-    {failed&&<p>Map tiles unavailable. Select a city below.</p>}
-    {!!missing.length&&<p>Use the area selector for cities without pins, including {missing.map(([c])=>c).join(", ")}.</p>}
+    <div className={css.map} ref={ref} aria-label="Office entrance map"/>
+    <small>Metro data · <a href="https://bharatlas.com/view/urban_rail_stations">Bharatlas</a> · © OpenStreetMap contributors (ODbL)</small>
+    {failed&&<p>Map tiles unavailable. Use the directions links below.</p>}
   </>;
 }

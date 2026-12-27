@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback, lazy, Suspense, type ReactNode } from "react";
+import { useState, useEffect, lazy, Suspense, type ReactNode } from "react";
 import { MapPinned, Sparkles, LayoutGrid, Columns3, Star } from "lucide-react";
 import Link from "next/link";
 import type { Listing } from "./data";
+import {Locate} from "./location";
+import type {Pin} from "./geo";
 import css from "./shop.module.css";
 
 const OfficeMap=lazy(()=>import("./office-map"));
@@ -15,15 +17,15 @@ const measures:[string,(x:Listing)=>string][]=[
   ["Rent / sq ft",x=>money(Math.round(x.rent/x.area))],["Lowest offer",x=>money(Math.ceil(x.rent*965/1000))],
   ["Furnishing",x=>x.furnishing||"Unspecified"],["Photos",x=>String(x.photos?.length||0)]
 ];
-type Props={browseVersion:number;rows:Listing[];visible:Listing[];account:string;card:(x:Listing,extra?:ReactNode)=>ReactNode};
-export default function Shop({browseVersion,rows,visible,account,card}:Props){
+type Props={origin:Pin|null;onOrigin:(p:Pin|null)=>void;browseVersion:number;rows:Listing[];visible:Listing[];account:string;card:(x:Listing,extra?:ReactNode)=>ReactNode};
+export default function Shop({origin,onOrigin,browseVersion,rows,visible,account,card}:Props){
   const [limit,setLimit]=useState(12);
   const [view,setView]=useState<View>("Browse");
   useEffect(()=>setView("Browse"),[browseVersion]);
   const [chosen,setChosen]=useState<string[]>([]);
   const [city,setCity]=useState("");
   const [area,setArea]=useState("");
-  const chooseCity=useCallback((value:string)=>{setCity(value);setArea("");},[]);
+
   const [preferred,setPreferred]=useState("");
   const [budget,setBudget]=useState("");
   const key="ricozz:preferences:"+account;
@@ -74,9 +76,12 @@ export default function Shop({browseVersion,rows,visible,account,card}:Props){
       <button onClick={()=>setView("Browse")}>Browse offices</button>
     </>:<>
       {view==="Map search"&&<>
-        <p>Orange dots mark landlord-provided locations. Green labels group offices without a pin by approximate city centre. Zoom in or select a locality below.</p>
-        <Suspense fallback={<p>Loading map…</p>}><OfficeMap pins={JSON.stringify(results.filter(x=>x.pin).map(x=>({id:x._id,title:x.title,...x.pin})))}
-          counts={JSON.stringify([...new Set(results.filter(x=>!x.pin).map(x=>x.city))].map(c=>[c,results.filter(x=>!x.pin&&x.city===c).length]))} select={chooseCity}/></Suspense>
+        <p>Choose an orange entrance pin to see nearby metro stations and directions. Distances are straight-line estimates.</p>
+        {results.some(x=>!x.pin)&&<p>Offices awaiting an entrance pin appear in the list only.</p>}
+        {results.some(x=>x.pin)&&<>
+          <Locate origin={origin} onChange={onOrigin}/>
+          <Suspense fallback={<p>Loading map…</p>}><OfficeMap origin={origin} pins={JSON.stringify(results.filter(x=>x.pin).map(x=>({id:x._id,title:x.title,...x.pin})))}/></Suspense>
+        </>}
         <div className={css.fields}>
           <label>Map city<select aria-label="Map city" value={city} onChange={e=>{setCity(e.target.value);setArea("");}}>
             <option value="">All cities</option>{Array.from(new Set([...counts.keys(),city])).filter(Boolean).map(c=><option key={c} value={c}>{c} ({counts.get(c)||0})</option>)}

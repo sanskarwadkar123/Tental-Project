@@ -13,10 +13,11 @@ import { z } from "zod";
 import { requireRoles } from "../users/auth.middleware";
 import visits, { Slot } from "./visits.routes";
 
+import {entrancePin} from "./pin";
 const submission = z.object({
   title: z.string().trim().min(2).max(100),
   city: z.string().trim().min(2).max(80),
-  pin: z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180)}).strict().nullable().optional(),
+  pin: entrancePin,
   locality: z.string().trim().max(100).optional(),
   description: z.string().trim().max(1500).optional(),
   furnishing: z.enum(["Furnished", "Semi-furnished", "Unfurnished", ""]).optional(),
@@ -178,7 +179,7 @@ router.delete("/:id/photos/:photo", requireRoles("Landlord"), handle(async (req,
 router.post("/", requireRoles("Landlord"), handle(async (req, res) => {
   const parsed = submission.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ message: "Check the property name, city, area and monthly rent." });
+    res.status(400).json({ message: parsed.error.issues.some(i=>i.path[0]==="pin")?"Select the exact office entrance on the map.":"Check the property name, city, area and monthly rent." });
     return;
   }
   const listing = await Listing.create({ ...parsed.data, owner: req.user!.id });
@@ -189,7 +190,7 @@ router.post("/", requireRoles("Landlord"), handle(async (req, res) => {
 router.put("/:id", requireRoles("Landlord"), handle(async (req, res) => {
   const parsed = edit.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ message: "Check the listing details and reload if necessary." });
+    res.status(400).json({ message: parsed.error.issues.some(i=>i.path[0]==="pin")?"Select the exact office entrance on the map.":"Check the listing details and reload if necessary." });
     return;
   }
   const { version, ...details } = parsed.data;
@@ -232,6 +233,12 @@ router.patch("/:id", requireRoles("Admin", "Super Admin"), handle(async (req, re
   if (!parsed.success) {
     res.status(400).json({ message: "Choose approve or reject." });
     return;
+  }
+  if(parsed.data.status==="Approved"){
+    const pending=await Listing.findOne({_id:req.params.id,status:"Pending",__v:parsed.data.version}).select("pin").lean();
+    if(!pending||!entrancePin.safeParse(pending.pin).success){
+      res.status(409).json({message:"Check the revision and require the landlord to provide an exact entrance pin before approval."});return;
+    }
   }
   if(parsed.data.status==="Approved" && !await verified(String(req.params.id),parsed.data.version)){
     res.status(409).json({message:"Approve landlord identity and current ownership proof before publishing."});return;

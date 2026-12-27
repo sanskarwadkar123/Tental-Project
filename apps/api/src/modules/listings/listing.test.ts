@@ -35,7 +35,7 @@ test("listing permissions, ownership, review and client privacy", async t => {
   assert.equal((await call("Tenant","GET","analytics")).status,403);
   t.mock.method(collection,"findOne",async()=>null);
   t.mock.method(mongoose.model("ListingVisit").collection,"aggregate",()=>({toArray:async()=>[]}));
-  const input = { title: "Studio", city: "Pune", area: 2500, rent: 95000 };
+  const input = { title: "Studio", city: "Pune", area: 2500, rent: 95000, pin:{lat:18.5,lng:73.85} };
   assert.equal((await call("Tenant", "POST", "", input)).status, 403);
   assert.equal((await call("Landlord", "POST", "", { ...input, status: "Approved" })).status, 400);
   assert.equal((await call("Landlord", "POST", "", input)).status, 201);

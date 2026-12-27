@@ -9,3 +9,6 @@
 .metro small{display:block}
 .box .map a{font-size:12px}
 @media(max-width:540px){.map{height:245px}}
+
+.buttons button{background:#15493e;border-radius:10px;padding:12px 15px;color:white;cursor:pointer}
+.inputs input{display:block;width:100%;min-width:0}

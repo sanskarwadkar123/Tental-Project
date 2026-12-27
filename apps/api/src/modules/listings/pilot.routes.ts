@@ -19,9 +19,10 @@ const id=z.string().regex(/^[0-9a-f]{24}$/);
 const line=(max:number)=>z.string().trim().min(2).max(max).regex(/^[^\r\n]+$/);
 const base=z.object({campaign:z.enum(["pune","leasing","corporate","referral"]).optional(),name:line(100),company:line(150),city:line(80),
   email:z.string().trim().email().max(254).toLowerCase(),phone:z.string().trim().regex(/^\+?[0-9]{8,15}$/),consent:z.literal(true)});
+import {entrancePin} from "./pin";
 const application=z.discriminatedUnion("role",[
   base.extend({role:z.literal("Tenant"),request:z.object({locality:line(100),minArea:z.number().int().positive().max(1e8),maxRent:z.number().int().positive().max(1e10),visit:z.enum(["Shortlist only","Weekday morning","Weekday afternoon","Flexible visit"])}).strict().optional()}).strict(),
-  base.extend({role:z.literal("Landlord"),availableFrom:z.string().date().optional(),authority:z.literal(true),office:z.object({
+  base.extend({role:z.literal("Landlord"),availableFrom:z.string().date().optional(),authority:z.literal(true),office:z.object({pin:entrancePin,
     title:line(100),locality:line(100),area:z.number().int().positive().max(100000000),
     rent:z.number().int().positive().max(10000000000)
   }).strict()}).strict()
@@ -37,7 +38,7 @@ function safe(fn:RequestHandler):RequestHandler{
 }
 export const apply=safe(async(req,res)=>{
   const parsed=application.safeParse(req.body);
-  if(!parsed.success){res.status(400).json({message:"Check the contact details, permission and office values."});return;}
+  if(!parsed.success){res.status(400).json({message:parsed.error.issues.some(i=>i.path.includes("pin"))?"Select the exact office entrance.":"Check the contact details, permission and office values."});return;}
   const ws=process.env.CUSTOMER_WORKSPACE_ID;
   if(!ws||!await Workspace.exists({_id:ws,status:"Active"})){res.status(503).json({message:"Pilot intake unavailable."});return;}
   await runWithWorkspace(ws,async()=>{
@@ -58,7 +59,7 @@ router.get("/manage",admin,safe(async(_req,res)=>{
   const inventory=await Listing.find({city:/^pune$/i,status:"Approved",title:{$not:/^demo office$/i}}).select("title city area pin rent locality owner").lean();
   const keyed=inventory.map(o=>({o,keys:Object.values(proofKeys(o,String(o._id)))}));
   const proofs=await approvedSubjects(keyed.flatMap(r=>r.keys));
-  const active=keyed.filter(r=>r.keys.every(k=>proofs.has(k))).map(r=>r.o);
+  const active=keyed.filter(r=>entrancePin.safeParse(r.o.pin).success&&r.keys.every(k=>proofs.has(k))).map(r=>r.o);
   const slots=await Slot.find({listing:{$in:active.map(o=>o._id)},state:{$in:["Open","Scheduled"]},start:{$gt:new Date()}}).sort({start:1}).select("listing state start").lean();
   const open=new Map<string,Date>();
   for(const s of slots)if(s.state==="Open"&&!open.has(String(s.listing)))open.set(String(s.listing),s.start);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useAuth} from "@/components/auth/auth-provider";
 import {dashboardPath} from "@/lib/dashboard";
 import {apiFetch} from "@/lib/api";
+import {PinEditor} from "../listings/location";
 import css from "./pilot.module.css";
 
 type Entry={availableFrom?:string;campaign?:string;request?:{locality:string;minArea:number;maxRent:number;visit:string};matches?:{id:string;title:string;area:number;rent:number;next?:string}[];_id:string;__v:number;state:string;role:string;name:string;company:string;email:string;phone:string;city:string;
@@ -32,6 +33,7 @@ export default function Pilot(){
   const [filter,select]=useState("All");
   const [topic,choose]=useState("Overall");
   const [tab,view]=useState("Applications");
+  const [officeCity,setCity]=useState("");
   const [campaign,track]=useState("");
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
@@ -52,12 +54,12 @@ export default function Pilot(){
   function apply(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const fields=Object.fromEntries(new FormData(e.currentTarget));
-    const {title,locality,area,rent,minArea,maxRent,visit,availableFrom,...person}=fields;
+    const {lat,lng,title,locality,area,rent,minArea,maxRent,visit,availableFrom,...person}=fields;
     void run(async()=>{
       await call("apply",{...person,...(campaign?{campaign}:{}),
         ...(owner&&availableFrom?{availableFrom}:{}),
         ...(!owner&&campaign?{request:{locality,minArea:Number(minArea),maxRent:Number(maxRent),visit}}:{}),consent:person.consent==="on",role:owner?"Landlord":"Tenant",
-        ...(owner?{authority:person.authority==="on",office:{title,locality,area:Number(area),rent:Number(rent)}}:{})});
+        ...(owner?{authority:person.authority==="on",office:{pin:{lat:Number(lat),lng:Number(lng)},title,locality,area:Number(area),rent:Number(rent)}}:{})});
       done(true);
     });
   }
@@ -95,7 +97,7 @@ export default function Pilot(){
         <label>Work email<input required name="email" type="email" maxLength={254}/></label>
         <label>Phone with country code<input required name="phone" type="tel" placeholder="+91…" pattern="[+]?[0-9]{8,15}"/></label>
         <label>Company<input required name="company" minLength={2} maxLength={150}/></label>
-        <label>{owner?"Office city":"Preferred city"}<input required name="city" defaultValue={campaign?"Pune":""} readOnly={!!campaign} minLength={2} maxLength={80}/></label>
+        <label>{owner?"Office city":"Preferred city"}<input required name="city" onChange={e=>setCity(e.target.value)} defaultValue={campaign?"Pune":""} readOnly={!!campaign} minLength={2} maxLength={80}/></label>
         {campaign&&!owner&&<>
           <label>Preferred locality<input name="locality" required minLength={2} maxLength={100} placeholder="Baner or Any"/></label>
           <label>Minimum area (sq ft)<input name="minArea" required type="number" min={1} max={100000000}/></label>
@@ -108,6 +110,7 @@ export default function Pilot(){
           <label>Locality<input required name="locality" minLength={2} maxLength={100}/></label>
           <label>Area (sq ft)<input type="number" name="area" required min={1} max={100000000}/></label>
           <label>Monthly rent (₹)<input type="number" name="rent" required min={1} max={10000000000}/></label>
+          <PinEditor city={campaign?"Pune":officeCity}/>
           <label className={css.wide}><input type="checkbox" required name="authority"/> I own this office or have permission to list it. This request does not publish it.</label>
         </>}
         <label className={css.wide}><input type="checkbox" required name="consent"/> I agree to the <Link href="/terms" target="_blank">terms</Link> and allow Ricozz to review my details and contact me about this pilot under the <Link href="/privacy" target="_blank">privacy policy</Link>.</label>
