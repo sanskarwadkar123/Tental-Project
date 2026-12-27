@@ -1,6 +1,6 @@
 import {useState,useRef} from "react";
 import Link from "next/link";
-import {Building2, Heart, Search, MessageCircle, CalendarDays, UserRound, ChevronRight, ChevronLeft, X} from "lucide-react";
+import {Building2, Heart, Search, MessageCircle, CalendarDays, UserRound, ChevronRight, ChevronLeft} from "lucide-react";
 import type { Listing } from "./data";
 import Photo from "./photo";
 import s from "./storefront.module.css";
@@ -39,31 +39,17 @@ export function Gallery({row}:{row:Listing}){
   </div>;
 }
 
-type Props={name:string;email:string;rows:Listing[];browse:(tab:string)=>void;logout:()=>void};
-export function CustomerNav({name,email,rows,browse,logout}:Props){
-  const dialog=useRef<HTMLDialogElement>(null);
-  const saved=rows.filter(x=>x.saved);
-  const enquiries=rows.filter(x=>x.enquired);
-  function open(tab:string){dialog.current?.close();browse(tab);}
-  return <>
-    <header className={s.brand}><strong><Building2/>RICOZZ</strong>
-      <div className={s.links}>
-        <button aria-label="Browse all offices" onClick={()=>open("All")}><Search/>Browse</button>
-        <button onClick={()=>open("Saved")}><Heart/>Saved ({saved.length})</button>
-        <Link href="/rent-chat"><MessageCircle/>Rent chats</Link>
-        <Link href="/enquiries"><CalendarDays/>Visits</Link>
-        <button onClick={()=>dialog.current?.showModal()}><UserRound/>Profile</button>
-      </div>
-      <button onClick={logout}>Sign out</button>
-    </header>
-    <dialog className={s.profile} ref={dialog} aria-label="Customer profile">
-      <button aria-label="Close profile" onClick={()=>dialog.current?.close()}><X size={18}/></button>
-      <small>MY ACCOUNT</small><h2>{name}</h2><p>{email}</p>
-      <button onClick={()=>open("Saved")}>Saved offices · {saved.length}</button>
-      <button onClick={()=>open("Enquired")}>Enquired offices · {enquiries.length}</button>
-      <Link href="/account">Company &amp; security ↗</Link>
-      <Link href="/enquiries">My enquiries and visits ↗</Link>
-      <Link href="/rent-chat">My rent negotiations ↗</Link>
-    </dialog>
-  </>;
+type Props={rows:Listing[];browse:(tab:string)=>void;logout:()=>void};
+export function CustomerNav({rows,browse,logout}:Props){
+  return <header className={s.brand}>
+    <Link href="/home" aria-label="Ricozz home"><strong><Building2/>RICOZZ</strong></Link>
+    <div className={s.links}>
+      <button aria-label="Browse all offices" onClick={()=>browse("All")}><Search/>Browse</button>
+      <button onClick={()=>browse("Saved")}><Heart/>Saved ({rows.filter(x=>x.saved).length})</button>
+      <Link href="/rent-chat"><MessageCircle/>Rent chats</Link>
+      <Link href="/enquiries"><CalendarDays/>Visits</Link>
+      <Link href="/profile"><UserRound/>Profile</Link>
+    </div>
+    <button onClick={logout}>Sign out</button>
+  </header>;
 }

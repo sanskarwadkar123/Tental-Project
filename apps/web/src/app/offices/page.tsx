@@ -19,7 +19,10 @@ export default function Offices(){
     setLandlord(owner);
     if(owner&&user?.role==="Landlord")location.replace("/landlord/dashboard");
     setLogin(params.has("login"));
-    if(user?.role==="Tenant") location.replace("/customers");
+    if(user?.role==="Tenant"){
+      const term=params.get("q")?.slice(0,100);
+      location.replace(params.get("next")==="profile"?"/profile":"/customers"+(term?"?q="+encodeURIComponent(term):""));
+    }
   },[user]);
   async function send(form:HTMLFormElement){
     const email=String(new FormData(form).get("email")||"");
@@ -54,7 +57,7 @@ export default function Offices(){
     finally{setBusy(false);}
   }
   return <main className={styles.market}>
-    <header><strong><Building2/> RICOZZ</strong>Office rentals</header>
+    <header><a href="/home"><strong><Building2/> RICOZZ</strong></a>Office rentals</header>
     <div className={styles.split}>
       <section>
         <div className={styles.illustration}><Skyline/></div>

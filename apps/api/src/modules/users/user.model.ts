@@ -22,6 +22,7 @@ export interface IUser {
   role: UserRole;
   status: UserStatus;
   workspaceId: Types.ObjectId;
+  customerProfile?:{displayName:string;city:string;locality:string;minArea:number;maxRent:number;furnishing:string};
   emailVerifiedAt?: Date;
   emailVerificationOtpHash?: string;
   emailVerificationOtpExpiresAt?: Date;
@@ -90,6 +91,7 @@ const userSchema = new Schema<IUser>(
       enum: ["Active", "Inactive"],
       default: "Active",
     },
+    customerProfile:{type:new Schema({displayName:String,city:String,locality:String,minArea:Number,maxRent:Number,furnishing:String},{_id:false}),select:false,default:undefined},
     emailVerifiedAt: { type: Date },
     emailVerificationOtpHash: { type: String, select: false },
     emailVerificationOtpExpiresAt: { type: Date, select: false },

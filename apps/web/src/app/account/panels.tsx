@@ -73,6 +73,7 @@ export function Account(){
   const blocked=user.role==="Landlord"&&user.marketplace&&r?.state!=="Approved";
   return <main className={css.page}>
     <div className={css.header}><b>RICOZZ</b>
+      {user.role==="Tenant"&&<a href="/profile">My profile</a>}
       {!blocked&&<a href={dashboardPath(user.role)}>Dashboard ↗</a>}
       <button onClick={signOut}>Sign out</button>
     </div>

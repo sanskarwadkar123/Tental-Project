@@ -143,6 +143,13 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   assert.equal((await admin("POST","sales/import",{rows:salesRows,preview:false})).count,1);
   assert.equal((await admin("POST","sales/import",{rows:salesRows,preview:false})).count,0);
   assert.equal((await external("GET","sales")).leads.length,0);
+  const savedSearch={displayName:"Sam",city:"Pune",locality:"Baner",minArea:750,maxRent:96000,furnishing:"Furnished"};
+  await client("PUT","portal/profile",savedSearch);
+  assert.equal((await client("GET","portal/profile")).preferences.locality,"Baner");
+  assert.equal((await another("GET","portal/profile")).preferences,undefined);
+  await owner("GET","portal/profile",undefined,403);
+  await client("PUT","portal/profile",{...savedSearch,role:"Admin"},400);
+  await client("PUT","portal/profile",{...savedSearch,maxRent:-1},400);
   const sales=await admin("GET","sales");
   assert.equal(sales.inventory.length,1);
   const batch=[{name:"Office ABC",category:"Office",source:"https://example.org",reference:"Test"}];

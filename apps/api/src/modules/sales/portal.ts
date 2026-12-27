@@ -38,6 +38,23 @@ portal.post("/broker",admin,handle(async(req,res)=>{
   await broker.save();res.json({success:true});
 }));
 portal.use(requireRoles("Tenant","Landlord"));
+const profileText=z.string().trim().max(80).regex(/^[^\r\n]*$/);
+const prefs=z.object({displayName:profileText.min(2),city:profileText,locality:profileText,
+  minArea:z.number().int().min(0).max(100000000),maxRent:z.number().int().min(0).max(10000000000),
+  furnishing:z.enum(["","Furnished","Semi-furnished","Unfurnished"])}).strict();
+portal.get("/profile",requireRoles("Tenant"),handle(async(req,res)=>{
+  const u=await User.findById(req.user!.id).select("name email emailVerifiedAt +customerProfile +companyReview").lean();
+  if(!u){res.sendStatus(404);return}
+  res.json({name:u.name,email:u.email,verified:!!u.emailVerifiedAt,company:u.companyReview?.company,
+    review:u.companyReview?.state,preferences:u.customerProfile});
+}));
+portal.put("/profile",requireRoles("Tenant"),handle(async(req,res)=>{
+  const input=prefs.safeParse(req.body);
+  if(!input.success){res.status(400).json({message:"Check your preferred name, area and budget."});return}
+  const result=await User.updateOne({_id:req.user!.id,role:"Tenant"},{$set:{customerProfile:input.data}});
+  if(!result.matchedCount){res.sendStatus(404);return}
+  res.json({preferences:input.data});
+}));
 portal.get("/",handle(async(req,res)=>{
   const me=req.user!;
   const broker=await Broker.findOne({account:me.id});

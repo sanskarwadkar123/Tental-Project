@@ -43,6 +43,15 @@ export default function Listings() {
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(initial);
+  useEffect(()=>{
+    if(user?.role!=="Tenant")return;
+    const args=new URLSearchParams(location.search);
+    const view=args.get("view"),furnishing=args.get("furnishing")||"";
+    const number=(key:string)=>/^\d{1,11}$/.test(args.get(key)||"")?args.get(key)!:"";
+    if(view==="Saved"||view==="Enquired")setFilter(view);
+    setSearch((args.get("q")||"").slice(0,170));
+    setFilters({...initial,minArea:number("minArea"),maxRent:number("maxRent"),furnishing:furnishings.includes(furnishing)?furnishing:""});
+  },[user?.id,user?.role]);
   const [browseVersion,setBrowseVersion]=useState(0);
   const [reload, setReload] = useState(0);
   const market = process.env.NEXT_PUBLIC_MARKETPLACE === "true";
@@ -200,7 +209,7 @@ export default function Listings() {
     </article>;
   return <main className={styles.page} data-market={market}>
     {market ? <>
-      <CustomerNav name={user.name} email={user.email} rows={rows} logout={signOut} browse={tab=>{
+      <CustomerNav rows={rows} logout={signOut} browse={tab=>{
         setFilters(initial);setSearch("");setFilter(tab);setBrowseVersion(n=>n+1);window.scrollTo(0,0);
       }}/>
       <div className={store.hero}>
@@ -223,6 +232,7 @@ export default function Listings() {
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
       {admin && <><Link href="/sales">Sales CRM</Link><Link href="/pilot">Pilot operations</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
+      {client&&!market&&<Link href="/profile">My profile</Link>}
       {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
       <Link href="/account">Account security</Link>
       <button className={styles.secondary} onClick={signOut}>Sign out</button>

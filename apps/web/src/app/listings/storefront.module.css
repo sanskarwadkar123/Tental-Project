@@ -5,11 +5,6 @@ header.brand{border:0;padding:0;margin:0 0 22px;color:#103e36;justify-content:sp
 .brand .links a,.brand button{background:none;color:#24463e;font-size:14px;border:0;padding:10px}
 .brand .links svg{width:18px}
 .brand>button{border:1px solid #aec3b9}
-.profile{margin:auto;padding:30px;background:#fffdf7;width:min(380px,92vw);border:0;border-radius:22px;color:#183f34}
-.profile::backdrop{background:#062c28a8;backdrop-filter:blur(4px)}
-.profile button:first-child{float:right;padding:8px}
-.profile button:not(:first-child),.profile a{display:block;width:100%;margin-top:14px;text-align:left}
-.profile a{padding:6px}
 .hero{position:relative;overflow:hidden;border-radius:24px;padding:clamp(22px,4vw,52px);background:linear-gradient(115deg,#092e2b,#206456);color:white}
 .hero h1{max-width:54%;font-size:clamp(42px,5vw,64px);font-weight:600;text-wrap:balance}
 .hero h1 em{font-family:Georgia,serif;font-weight:400;color:#ffdc9a}
