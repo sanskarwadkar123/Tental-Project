@@ -136,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(result.message || "Unable to sign in.");
     }
 
+    if(process.env.NEXT_PUBLIC_LANDLORD==="true" && result.user.role!=="Landlord") throw new Error("Use a landlord account on this site.");
     saveAccessToken(result.accessToken);
     window.sessionStorage.setItem("tenant-workspace.user", JSON.stringify(result.user));
     setUser(result.user);

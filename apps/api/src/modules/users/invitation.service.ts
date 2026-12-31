@@ -185,10 +185,15 @@ export async function acceptInvitation(input: AcceptInvitationInput) {
       // Hash the tenant's password.
       const passwordHash = await bcrypt.hash(input.password, 12);
 
-      // Create a Tenant account using the invitation's email.
+      // Only a reviewed landlord application can carry approval into activation.
       const pilot=await Application.findOne({invite:invitation._id,email:invitation.email,role,state:"Invited"});
       const user = await User.create({
         ...(pilot?{marketplace:true,pilotApplication:pilot._id}:{}),
+          ...(role==="Landlord"&&pilot?.registration&&pilot.reviewedBy&&pilot.reviewedAt&&
+            String(pilot.reviewedBy)===String(invitation.invitedBy)?{companyReview:{
+              company:pilot.company,phone:pilot.phone,registration:pilot.registration,state:"Approved",
+              reviewer:pilot.reviewedBy,reviewedAt:pilot.reviewedAt,note:"Approved during landlord registration."
+            }}:{}),
         name: input.name,
         email: invitation.email,
         passwordHash,

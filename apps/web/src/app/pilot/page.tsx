@@ -7,7 +7,7 @@ import {apiFetch} from "@/lib/api";
 import {PinEditor} from "../listings/location";
 import css from "./pilot.module.css";
 
-type Entry={availableFrom?:string;campaign?:string;request?:{locality:string;minArea:number;maxRent:number;visit:string};matches?:{id:string;title:string;area:number;rent:number;next?:string}[];_id:string;__v:number;state:string;role:string;name:string;company:string;email:string;phone:string;city:string;
+type Entry={registration?:string;availableFrom?:string;campaign?:string;request?:{locality:string;minArea:number;maxRent:number;visit:string};matches?:{id:string;title:string;area:number;rent:number;next?:string}[];_id:string;__v:number;state:string;role:string;name:string;company:string;email:string;phone:string;city:string;
   office?:{title:string;area:number;rent:number;locality:string};review?:string;expires?:string;properties:{title:string;status:string}[]};
 type Note={_id:string;__v:number;topic:string;rating:number;comment:string;contactEmail?:string;pilot:boolean;contact:boolean;state:string;updatedAt:string};
 type Board={launch?:{verified:number;open:number;booked:number};applications:Entry[];feedback:Note[]};
@@ -71,7 +71,7 @@ export default function Pilot(){
     void run(async()=>{
       const result=await call("decision",{id:a._id,version:a.__v,action,checked:confirmed});
       if(result.token){
-        const origin=a.role==="Tenant"?"https://ricozz-offices.vercel.app":location.origin;
+        const origin=a.registration&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1"?"https://ricozz-landlords.vercel.app":a.role==="Tenant"?"https://ricozz-offices.vercel.app":location.origin;
         link({email:a.email,url:origin+"/accept-invitation#token="+result.token});
         window.scrollTo(0,0);
       }else{link(undefined);say("Request declined.")}
@@ -177,10 +177,10 @@ export default function Pilot(){
           {a.request&&<><p>{a.request.locality} · {a.request.minArea} sq ft minimum · ₹{a.request.maxRent.toLocaleString("en-IN")}/mo ceiling · {a.request.visit}</p>
             {!a.matches?.length&&<p>No verified office matches yet.</p>}
             {a.matches?.map(m=><p key={m.id}><Link href={"/listings/"+m.id}>{m.title}</Link> · {m.area} sq ft · ₹{m.rent.toLocaleString("en-IN")} · {m.next?"Next opening "+new Date(m.next).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"Awaiting landlord slots"}</p>)}</>}
-          {a.office&&<p>{a.office.title} · {a.office.locality} · {a.office.area} sq ft · ₹{a.office.rent.toLocaleString("en-IN")}/month</p>}
+          {a.registration&&<p>Registration {a.registration} · Check business details, work email and authority before approving.</p>}{a.office?.title&&<p>{a.office.title} · {a.office.locality} · {a.office.area} sq ft · ₹{a.office.rent.toLocaleString("en-IN")}/month</p>}
           {a.state==="Joined"&&a.role==="Landlord"&&<p>Company review · {a.review||"Not submitted"}</p>}
           {a.properties.map((l,i)=><p key={i}>{l.title} · {l.status}</p>)}
-          {!["Joined","Declined"].includes(a.state)&&<nav><button disabled={busy} onClick={()=>decision(a,"Invite")}>{a.state==="New"?"Create invitation":"Replace invitation"}</button>
+          {!["Joined","Declined"].includes(a.state)&&<nav><button disabled={busy} onClick={()=>decision(a,"Invite")}>{a.state==="New"?(a.registration?"Verify & invite landlord":"Create invitation"):"Replace invitation"}</button>
           <button disabled={busy} onClick={()=>decision(a,"Decline")}>Decline</button></nav>}
         </article>)}
       </>:<>

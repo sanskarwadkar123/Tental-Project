@@ -40,7 +40,7 @@ export default function Home(){
  const browse=(term="")=>(customer?"/customers":"/offices?login=1")+(term?(customer?"?":"&")+"q="+encodeURIComponent(term.trim()):"");
  return <main className={s.page}>
    <header className={s.nav}><strong><Building2/> RICOZZ</strong>
-    <nav><Link className={s.extra} href="https://tenant-representation-web.vercel.app/landlord/start">List an office</Link>
+    <nav><Link className={s.extra} href="https://ricozz-landlords.vercel.app">List an office</Link>
     {customer?<Link href="/profile"><UserRound size={17}/> My profile</Link>:user?<Link href={dashboardPath(user.role)}>Dashboard</Link>:<><Link href="/offices?login=1">Sign in</Link><Link className={s.primary} href="/offices">Sign up</Link></>}</nav>
    </header>
    <section className={s.hero}>
@@ -65,6 +65,6 @@ export default function Home(){
      {label:customer?"Rent chats":"Discuss pricing",url:customer?"/rent-chat":"/offices?login=1",icon:MessagesSquare,body:"Make an offer and keep track of the landlord’s reply."},
      {label:customer?"My site visits":"Request a visit",url:customer?"/enquiries":"/pune?via=corporate",icon:CalendarDays,body:customer?"Check your enquiries and available time slots.":"Share a budget, location and preferred viewing time."}
    ].map(({label,url,icon:Icon,body})=><Link key={label} href={url}><Icon/><ArrowUpRight/><h3>{label}</h3><p>{body}</p></Link>)}</div>
-   <div className={s.bottom}><span>Have office space to rent?</span><Link href="https://tenant-representation-web.vercel.app/landlord/start">List your office <ArrowRight size={17}/></Link></div>
+   <div className={s.bottom}><span>Have office space to rent?</span><Link href="https://ricozz-landlords.vercel.app">List your office <ArrowRight size={17}/></Link></div>
  </main>
 }

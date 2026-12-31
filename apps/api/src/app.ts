@@ -54,7 +54,7 @@ app.use("/api/v1",(_req,res,next)=>{
   });
   next();
 });
-app.use(cors({ origin: [env.clientOrigin, "https://ricozz-offices.vercel.app", ...(process.env.MARKET_ORIGIN ? [new URL(process.env.MARKET_ORIGIN).origin] : [])], credentials: true }));
+app.use(cors({ origin: [env.clientOrigin, "https://ricozz-offices.vercel.app", "https://ricozz-landlords.vercel.app", ...(process.env.MARKET_ORIGIN ? [new URL(process.env.MARKET_ORIGIN).origin] : [])], credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -97,12 +97,13 @@ if (env.devEmailCapture) {
 // All business routes below require a valid JWT.
 // ============================================
 
+app.post("/api/v1/pilot/owner-signup",limitAuthRequests(5,15*60*1000),applyForPilot);
 app.post("/api/v1/pilot/apply",limitAuthRequests(5,15*60*1000),applyForPilot);
 app.use("/api/v1", requireAuth);
 app.use("/api/v1/portal",portal);
 app.use("/api/v1/pilot",pilotRoutes);
 app.use("/api/v1/listings", (req,res,next)=>{
-  if(req.user?.role==="Landlord" && req.user.marketplace && req.user.reviewState!=="Approved"){
+  if(req.user?.role==="Landlord" && req.user.reviewState!=="Approved"){
     res.status(403).json({message:"Your company must be approved before you can manage listings."});
     return;
   }

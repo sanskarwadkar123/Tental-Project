@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     ]}];
   },
   async redirects() {
+    if(process.env.NEXT_PUBLIC_LANDLORD==="true") return [
+      {source:"/login",destination:"/owners?login=1",permanent:false},
+      ...["/","/signup","/home","/create-workspace","/customers","/admin/dashboard","/users","/crm","/sales","/landlord/start"].map(source=>({source,destination:"/owners",permanent:false}))
+    ];
     if (process.env.NEXT_PUBLIC_MARKETPLACE !== "true") return [];
     return ["/", "/login", "/create-workspace"].map(source => ({
       source, destination: source === "/" ? "/home" : source === "/login" ? "/offices?login=1" : "/offices", permanent:false

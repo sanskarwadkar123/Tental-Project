@@ -71,7 +71,7 @@ export default function Offices(){
           <li><MessagesSquare/> Negotiate rent directly with landlords</li>
         </ul>
         <p><a style={{textDecoration:"underline"}} href="/pune?via=corporate">Request a Pune office shortlist or visit →</a></p>
-        <a style={{textDecoration:"underline"}} href="https://tenant-representation-web.vercel.app/landlord/start">List your office as a landlord ↗</a></>}
+        <a style={{textDecoration:"underline"}} href="https://ricozz-landlords.vercel.app">List your office as a landlord ↗</a></>}
       </section>
       {user && user.role!=="Tenant" ? <section><h2>Use a customer account</h2><button onClick={signOut}>Sign out</button></section> :
       <form onSubmit={submit}>

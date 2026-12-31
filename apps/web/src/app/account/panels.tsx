@@ -70,7 +70,7 @@ export function Account(){
   }
   if(!user)return <p>Checking access…</p>;
   const r=data?.review;
-  const blocked=user.role==="Landlord"&&user.marketplace&&r?.state!=="Approved";
+  const blocked=user.role==="Landlord"&&r?.state!=="Approved";
   return <main className={css.page}>
     <div className={css.header}><b>RICOZZ</b>
       {user.role==="Tenant"&&<a href="/profile">My profile</a>}

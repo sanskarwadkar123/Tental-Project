@@ -61,7 +61,7 @@ export default function Listings() {
   useEffect(() => {
     if (!ready) return;
     if (!user) { window.location.replace("/login"); return; }
-    if(owner&&user.marketplace&&user.reviewState!=="Approved"){window.location.replace("/account");return;}
+    if(owner&&user.reviewState!=="Approved"){window.location.replace("/account");return;}
     if (market && !client) { window.location.replace("/offices"); return; }
     if (!admin && !owner && !client) { window.location.replace("/"); return; }
     if (location.pathname !== dashboardPath(user.role)) {
@@ -78,11 +78,12 @@ export default function Listings() {
   }, [ready, user, admin, owner, client, reload, market]);
 
   useEffect(() => {
-    if (!client || !market) return;
+    if ((!client && !owner && !admin) || busy || editor) return;
     const refresh = () => { if (!document.hidden) setReload(n => n + 1); };
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [client,market]);
+    const timer=window.setInterval(refresh,30000);
+    return () => {window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  }, [client,admin,owner,busy,editor]);
 
   async function save(path: string, method: string, note: string, body?: object, form?: HTMLFormElement) {
     setBusy(true);
@@ -236,7 +237,7 @@ export default function Listings() {
       <strong><Building2 size={21}/> RICOZZ</strong>
       {(owner || client) && <Link href="/rent-chat">Rent chats</Link>}
       <Link href="/enquiries">{owner ? "Availability & visits" : client ? "My enquiries & visits" : "Manage enquiries"}</Link>
-      {admin && <><Link href="/sales">Sales CRM</Link><Link href="/pilot">Pilot operations</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
+      {admin && <><Link href="/sales">Sales CRM</Link><Link href="/pilot">Landlord signups &amp; pilot</Link><Link href="/">Operations</Link><Link href="/users">Users & access</Link><Link href="/crm">CRM</Link></>}
       {client&&!market&&<Link href="/profile">My profile</Link>}
       {client && !market && <Link href="/matching">My matches <ArrowUpRight size={15}/></Link>}
       <Link href="/account">Account security</Link>

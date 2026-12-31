@@ -82,7 +82,7 @@ async function run(){
   const passwordHash=await require("bcryptjs").hash(password,5);
   for(const role of ["Tenant","Admin","Consultant","Landlord"]){
     const email=role.toLowerCase()+"@example.test";
-    const user=await User.create({name:role+" Demo",role,email,passwordHash,emailVerifiedAt:new Date()});
+    const user=await User.create({name:role+" Demo",role,email,passwordHash,emailVerifiedAt:new Date(),...(role==="Landlord"?{companyReview:{state:"Approved"}}:{})});
     if(role==="Tenant") await Client.create({name:"Tenant Demo",company:"Pilot Company",email,phone:"0000000000",tenantUser:user.id,status:"Active"});
   }
   await listen(server=http.createServer(app),5000);
@@ -90,6 +90,37 @@ async function run(){
   await next.prepare();
   await listen(web=http.createServer(next.getRequestHandler()),3107);
   browser=await chromium.launch({channel:process.env.QA_BROWSER||"chrome",headless:true});
+  if(process.env.QA_OWNER){
+    process.env.CUSTOMER_WORKSPACE_ID="000000000000000000000001";
+    const admin=await login("Admin","Listing reviews",1366);
+    const applicant=latest=await browser.newPage({viewport:{width:360,height:820}});
+    applicant.setDefaultTimeout(15000);
+    await applicant.goto(base+"/owners",{waitUntil:"networkidle"});
+    const values={name:"Sample Owner",email:"owner-new@example.test",company:"Sample Offices",phone:"+919123456789",city:"Pune",registration:"TEST12345"};
+    for(const [name,value] of Object.entries(values))await applicant.fill("[name="+name+"]",value);
+    for(const name of ["authority","consent"])await applicant.check("[name="+name+"]");
+    await applicant.click("button[type=submit]");
+    await text(applicant,"Registration submitted");
+    await check(applicant,"registration");
+    await admin.goto(base+"/pilot");
+    await click(admin,"Verify & invite landlord");
+    const invite=await admin.getByLabel("Private invitation").inputValue();
+    assert.ok(invite.startsWith(base+"/accept-invitation#token="));
+    await applicant.goto(invite);
+    await applicant.fill("[name=name]",values.name);
+    await applicant.fill("[name=new-password]",password);
+    await applicant.fill("[name=confirm-password]",password);
+    await applicant.click("button[type=submit]");
+    await text(applicant,"Continue to sign in");
+    await applicant.goto(base+"/owners?login=1",{waitUntil:"networkidle"});
+    await applicant.fill("[name=email]",values.email);
+    await applicant.fill("[name=password]",password);
+    await applicant.click("button[type=submit]");
+    await text(applicant,"My properties");
+    assert.deepEqual(errors,[]);
+    console.log("Mobile registration, administrator verification, activation and login passed");
+    return;
+  }
   if(process.env.QA_SALES){
     const {Listing}=require("../apps/api/dist/modules/listings/listing.model");
     const office={title:"Sample Suite",city:"Pune",locality:"Baner",area:1200,rent:60000,owner:(await User.findOne({role:"Landlord"})).id};

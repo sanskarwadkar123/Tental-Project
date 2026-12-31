@@ -1,0 +1,7 @@
+.eyebrow{color:#416b5b;font-weight:700;letter-spacing:.12em}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+label.check,.links{display:flex;gap:10px;align-items:flex-start}
+.links{justify-content:space-between;flex-wrap:wrap}
+.links a,.check a,.eyebrow~small a{text-decoration:underline}
+label.check input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin:1px 0;accent-color:#164739}
+@media(max-width:620px){.pair{grid-template-columns:1fr}}

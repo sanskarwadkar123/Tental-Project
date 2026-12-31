@@ -23,7 +23,7 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const port = address.port;
   const other = await Workspace.create({ name: "Second", slug: "second", status: "Active" });
   async function actor(role: string, name: string, workspaceId?: string) {
-    const user = await User.create({ role, name, email: name+"@example.org", passwordHash: "disabled", workspaceId });
+    const user = await User.create({ role, name, email: name+"@example.org", passwordHash: "disabled", workspaceId, ...(role==="Landlord"?{companyReview:{state:"Approved"}}:{}) });
     return session(jwt.sign({ sub: user.id }, env.jwtSecret, { expiresIn: "5m" }));
   }
   function session(token: string) {
@@ -53,6 +53,8 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   const login = await guest("POST", "auth/login", { email, password });
   assert.equal(login.user.role, "Landlord");
   const owner = session(login.accessToken);
+  await owner("GET","listings",undefined,403);
+  await User.updateOne({email},{$set:{"companyReview.state":"Approved"}});
   const client = await actor("Tenant", "client");
   const second = await actor("Landlord", "second");
   const external = await actor("Admin", "external", other.id);
@@ -390,8 +392,11 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
   await client("GET","pilot/manage",undefined,403);
   await owner("POST","pilot/feedback",{},403);
   assert.equal((await external("GET","pilot/manage")).applications.length,0);
+  const signup={...contact,role:"Landlord",email:"direct-owner@example.org",registration:"TEST12345",authority:true};
+  await guest("POST","pilot/owner-signup",{...signup,state:"Approved"},400);
+  await guest("POST","pilot/owner-signup",signup,202);
   const queue=(await admin("GET","pilot/manage")).applications;
-  assert.equal(queue.length,2);
+  assert.equal(queue.length,3);
   assert.equal(queue.find((x:{role:string})=>x.role==="Tenant").request.maxRent,65000);
   for(const row of queue){
     const action={id:row._id,version:0,action:"Invite",checked:true};
@@ -402,6 +407,15 @@ test("pilot from submission to admin follow-up in isolated MongoDB", async t => 
     await guest("POST","auth/accept-invitation",{token:invitation.token,name:contact.name,password},201);
     const signed=await guest("POST","auth/login",{email:row.email,password});
     const participant=session(signed.accessToken);
+    if(row.registration){
+      assert.equal(signed.user.reviewState,"Approved");
+      const added=await participant("POST","listings",{...listingInput,pin},201);
+      const officePath="listings/"+added.id;
+      assert.equal((await admin("GET",officePath)).data.status,"Pending");
+      await client("GET",officePath,undefined,404);
+      await second("GET",officePath,undefined,404);
+      continue;
+    }
     if(row.role==="Tenant"){
       await participant("GET","clients",undefined,403);
       const note={topic:"Search",rating:4,comment:"I found a suitable office",contact:false};

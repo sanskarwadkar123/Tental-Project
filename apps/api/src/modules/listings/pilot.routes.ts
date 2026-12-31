@@ -36,8 +36,10 @@ function safe(fn:RequestHandler):RequestHandler{
     next(e);
   });};
 }
+const ownerSignup=base.extend({role:z.literal("Landlord"),authority:z.literal(true),
+  registration:z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9/-]{5,31}$/)}).strict();
 export const apply=safe(async(req,res)=>{
-  const parsed=application.safeParse(req.body);
+  const parsed=req.path.endsWith("/owner-signup")?ownerSignup.safeParse(req.body):application.safeParse(req.body);
   if(!parsed.success){res.status(400).json({message:parsed.error.issues.some(i=>i.path.includes("pin"))?"Select the exact office entrance.":"Check the contact details, permission and office values."});return;}
   const ws=process.env.CUSTOMER_WORKSPACE_ID;
   if(!ws||!await Workspace.exists({_id:ws,status:"Active"})){res.status(503).json({message:"Pilot intake unavailable."});return;}
@@ -119,7 +121,7 @@ router.post("/decision",admin,safe(async(req,res)=>{
 router.get("/office",requireRoles("Landlord"),safe(async(req,res)=>{
   const u=await User.findById(req.user!.id).select("+pilotApplication");
   const a=u?.pilotApplication?await Application.findById(u.pilotApplication).select("city office").lean():null;
-  res.json({data:a?.office?{...a.office,city:a.city}:null});
+  res.json({data:a?.office?.title?{...a.office,city:a.city}:null});
 }));
 router.post("/feedback",requireRoles("Tenant"),safe(async(req,res)=>{
   const parsed=z.object({topic:z.enum(["Search","Enquiry","Negotiation","Visit","Overall"]),

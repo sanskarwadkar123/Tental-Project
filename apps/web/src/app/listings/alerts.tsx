@@ -11,7 +11,7 @@ const capability=()=>("serviceWorker" in navigator&&"PushManager" in window&&"No
 export default function Alerts(){
   const {user}=useAuth();
   if(!user||!["Tenant","Landlord","Admin","Super Admin","Consultant"].includes(user.role)||
-    (user.role==="Landlord"&&user.marketplace&&user.reviewState!=="Approved"))return null;
+    (user.role==="Landlord"&&user.reviewState!=="Approved"))return null;
   return <Inbox key={user.id} account={user.id}/>;
 }
 
